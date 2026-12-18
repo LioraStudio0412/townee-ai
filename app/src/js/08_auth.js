@@ -22,7 +22,14 @@ const Auth = (() => {
   /* 启动时恢复登录态：刷新页面不掉登录 */
   /* ---------- GitHub 授权登录 ---------- */
   const ghIdentity = () => { const u = SB.user(); if (!u || !Array.isArray(u.identities)) return null; for (const i of u.identities) if (i && i.provider === 'github') return i; return null; };
-  const isGitHub = () => !!ghIdentity();
+  const mailIdentity = () => { const u = SB.user(); if (!u || !Array.isArray(u.identities)) return null; for (const i of u.identities) if (i && i.provider === 'email') return i; return null; };
+  /* GitHub 账号 = 先有 GitHub 身份；邮箱账号后绑 GitHub（或 GitHub 邮箱撞上已有邮箱账号）仍按邮箱账号处理 */
+  const isGitHub = () => {
+    const g = ghIdentity(); if (!g) return false;
+    const m = mailIdentity(); if (!m) return true;
+    const gt = Date.parse(g.created_at || ''), mt = Date.parse(m.created_at || '');
+    return !!(gt && mt && gt <= mt);
+  };
   const gh = () => {
     const i = ghIdentity(), d = (i && i.identity_data) || {}, login = String(d.user_name || d.preferred_username || '');
     return { login: login, id: String(d.id || (i && i.identity_id) || ''), avatar: String(d.avatar_url || ''), url: String(d.html_url || (login ? 'https://github.com/' + login : '')) };
@@ -842,7 +849,7 @@ const Splash = (() => {
   function bind() {
     const on = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
     on('spLogin', 'click', openAuth);
-    on('spGh', 'click', () => { haptic(8); location.href = SB.oauthUrl('github', 'read:user user:email'); });
+    on('spGh', 'click', () => { haptic(8); location.href = SB.oauthUrl('github', 'read:user'); });
     on('spSkip', 'click', () => reveal('guest'));
     on('spSkip2', 'click', () => reveal('guest'));
     on('spAuthBack', 'click', back);

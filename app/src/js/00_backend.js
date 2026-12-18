@@ -183,7 +183,7 @@ const Cloud = (() => {
   async function load() {
     const uid = SB.uid(); if (!uid) return false;
     const [prof, set, convs, msgs] = await Promise.all([
-      SB.rest('profiles', { query: 'select=name,avatar,email,has_pwd,created_at,updated_at&id=eq.' + uid }),
+      SB.rest('profiles', { query: 'select=name,avatar,email,has_pwd&id=eq.' + uid }),
       SB.rest('settings', { query: 'select=data&user_id=eq.' + uid }),
       SB.rest('conversations', { query: 'select=id,title,model,updated_at&order=updated_at.desc&limit=300' }),
       SB.rest('messages', { query: 'select=id,conv_id,role,text,images,mode,meta,created_at&order=created_at.asc&limit=4000' })
@@ -191,8 +191,8 @@ const Cloud = (() => {
     if (!convs.ok) return false;
     const p = prof.ok && prof.data && prof.data[0];
     hasProfile = !!p;
-    /* 资料行是建号时自动插入的；从没被改过（没走过注册收尾 / 改资料）就还要补资料 */
-    needsProfile = !p || !!(p.created_at && p.updated_at && p.created_at === p.updated_at);
+    /* 资料行是建号时自动插入的；头像还是空、也没设过密码 = 还没走过注册收尾 */
+    needsProfile = !p || (!p.avatar && !p.has_pwd);
     if (p) {
       store.set('meName', p.name || ''); store.set('meAvatar', p.avatar || '');
       if (p.email) store.set('meEmail', p.email);

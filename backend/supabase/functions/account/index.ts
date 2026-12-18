@@ -22,7 +22,10 @@ Deno.serve(async (req) => {
       let repos: number | null = null, url = login ? 'https://github.com/' + login : '';
       if (login) {
         try {
-          const r = await fetch('https://api.github.com/users/' + encodeURIComponent(login), { headers: { accept: 'application/vnd.github+json', 'user-agent': 'townee-ai' } });
+          const tok = Deno.env.get('GITHUB_TOKEN') || '';
+          const get = (auth: boolean) => fetch('https://api.github.com/users/' + encodeURIComponent(login), { headers: { accept: 'application/vnd.github+json', 'user-agent': 'townee-ai', ...(auth && tok ? { authorization: 'Bearer ' + tok } : {}) } });
+          let r = await get(!!tok);
+          if (!r.ok && tok) r = await get(false);
           if (r.ok) { const j = await r.json(); if (typeof j.public_repos === 'number') repos = j.public_repos; if (j.html_url) url = String(j.html_url); }
         } catch (e) { /* 查不到就留空 */ }
       }
