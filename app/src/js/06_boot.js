@@ -27,6 +27,9 @@ function loadConvs() {
 /* 把主题 / 模式 / 模型 / 联网 / 速度 / 震动重新落到界面上（云端设置到位后调用） */
 function applyPrefs() {
   if (!MODELS[state.model]) state.model = 'flash';
+  /* 默认模型改为 V4.1-Flash：以前存的 pro 一次性迁过来（之后用户自己选的 pro 不再被改） */
+  if (state.model === 'pro' && !store.get('modelToFlash', false)) { state.model = 'flash'; store.set('model', 'flash'); }
+  store.set('modelToFlash', true);
   document.documentElement.setAttribute('data-theme', state.theme);
   const mt = $('#metaTheme'); if (mt) mt.content = state.theme === 'dark' ? '#0E0F12' : '#FBFBFD';
   App.syncThemeUI();
@@ -85,6 +88,8 @@ function bind() {
       }, 0);
       return;
     }
+    const pass = e.target.closest('#pass');
+    if (pass) { passFlipped = !passFlipped; pass.classList.toggle('flipped', passFlipped); haptic(10); return; }
     const row = e.target.closest('[data-me]'); if (!row) return;
     const act = row.dataset.me;
     if (act === 'avatar') openAva();
@@ -103,6 +108,7 @@ function bind() {
   });
   on('#docScrim', 'click', closeDoc); on('#docClose', 'click', closeDoc);
   $('#docBody').addEventListener('click', e => { const q = e.target.closest('.qa-q'); if (!q) return; q.parentElement.classList.toggle('open'); haptic(6); });
+  $('#meScroll').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'pass') { e.preventDefault(); passFlipped = !passFlipped; e.target.classList.toggle('flipped', passFlipped); } });
   on('#avaScrim', 'click', closeAva);
   on('#avaPickBtn', 'click', () => $('#avaPick').click());
   on('#avaResetBtn', 'click', resetAvatar);
@@ -314,7 +320,7 @@ function boot() {
   App.setMode(state.mode, true);
   App.setSearch(state.search, true);
   App.setTitle();
-  bind(); bindSwipe(); bindMeSwipe(); bindDocDrag(); bindMsgEvents(); syncMeUser(); UI.bindSheetDrag(); UI.bindSheetDrag('#usage', UI.closeUsage); UI.bindSheetDrag('#srcs', UI.closeSources); UI.bindSheetDrag('#exp', closeExport);
+  bind(); bindSwipe(); bindMeSwipe(); bindPassTilt(); bindDocDrag(); bindMsgEvents(); syncMeUser(); UI.bindSheetDrag(); UI.bindSheetDrag('#usage', UI.closeUsage); UI.bindSheetDrag('#srcs', UI.closeSources); UI.bindSheetDrag('#exp', closeExport);
   App.renderSidebar();
   App.syncSend();
   requestAnimationFrame(() => { Neon.measure(); Neon.snapIdle(); });

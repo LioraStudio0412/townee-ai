@@ -80,7 +80,7 @@ function restoreAI(n, m) {
           if (m.search.steps[i]) { const st = stepEl(m.search.steps[i]); st.classList.add('static'); inner.appendChild(st); }
         });
       } else { const tt = $('.think-text', think); tt.textContent = m.thinking; tt.classList.remove('streaming'); }
-      $('.lbl', think).textContent = searched ? '已深度思考 · 联网搜索 ' + m.search.steps.length + ' 次' : '已深度思考';
+      $('.lbl', think).textContent = searched ? thinkLabel(m.search.steps.length) : '已深度思考';
       if (m.thinkSec) $('.think-time', think).textContent = '用时 ' + m.thinkSec + ' 秒';
     } else think.remove();
   }
@@ -94,12 +94,19 @@ function addStopped(node) {
   s.innerHTML = icon('stopCircle') + '已停止生成';
   $('.ai-body', node).insertBefore(s, $('.ai-actions', node));
 }
-/* ---------- 联网搜索：思考链里的搜索步骤 ---------- */
-function stepStat(step) { return step.sources && step.sources.length ? '找到 ' + step.sources.length + ' 条结果' : '已搜索'; }
+/* ---------- 联网搜索 / 网页抓取：思考链里的步骤 ---------- */
+function shortUrl(u) { return String(u || '').replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 46); }
+function stepName(step) { return step.kind === 'read' ? '阅读链接' : step.kind === 'open' ? '打开网页' : step.kind === 'find' ? '页内查找' : '搜索'; }
+function thinkLabel(n) { return n ? '已深度思考 · 联网检索 ' + n + ' 步' : '已深度思考'; }
+function stepStat(step) {
+  if (step.kind === 'read' || step.kind === 'open') return '已抓取';
+  if (step.kind === 'find') return '已查找';
+  return step.sources && step.sources.length ? '找到 ' + step.sources.length + ' 条结果' : '已搜索';
+}
 function stepEl(step) {
   const el = document.createElement('div'); el.className = 'tstep done';
   el.innerHTML = '<div class="ts-head"><span class="ts-ico">' + icon('globe') + '</span><span class="ts-q"></span><span class="ts-st"></span></div><div class="ts-srcs"></div>';
-  $('.ts-q', el).textContent = '搜索「' + step.q + '」';
+  $('.ts-q', el).textContent = stepName(step) + '「' + (step.kind && step.kind !== 'search' ? shortUrl(step.q) : step.q) + '」';
   $('.ts-st', el).textContent = stepStat(step);
   (step.sources || []).forEach((s, i) => {
     const p = document.createElement('div'); p.className = 'ts-src'; p.style.setProperty('--i', i);
@@ -112,7 +119,7 @@ function stepEl(step) {
 }
 async function searchStep(inner, step) {
   const el = stepEl(step);
-  el.classList.remove('done'); $('.ts-st', el).textContent = '搜索中…';
+  el.classList.remove('done'); $('.ts-st', el).textContent = step.kind === 'search' || !step.kind ? '搜索中…' : '抓取中…';
   inner.appendChild(el); stick();
   await sleep(600);
   if (state.abort) return;
@@ -395,11 +402,21 @@ async function generate(conv, m, node) {
   }
   /* 按帧节流：每来一个 token 就整段重排重绘会把手机拖垮；正文两次重绘至少隔 40ms */
   const flushThink = () => { thinkQ = false; if (streamDone) return; if (seg) seg.textContent = segText; followThink(); stick(); };
-  const flushText = () => { textQ = false; if (streamDone) return; lastPaint = performance.now(); paintAI(node, m, false); stick(); };
-  const queueText = () => {
-    if (textQ || streamDone) return; textQ = true;
-    setTimeout(() => requestAnimationFrame(flushText), Math.max(0, 40 - (performance.now() - lastPaint)));
+  /* 流式逐字显现：模型输出再快，正文也按帧匀速放出（约半秒放完），不会「啪」一下整段出现 */
+  let pendText = '', revealQ = false, revealWait = null;
+  const revealTick = () => {
+    revealQ = false;
+    if (streamDone) return;
+    if (pendText) {
+      const n = Math.min(pendText.length, Math.max(3, Math.ceil(pendText.length / 14)));
+      m.text += pendText.slice(0, n); pendText = pendText.slice(n);
+      if (!gate) { lastPaint = performance.now(); paintAI(node, m, false); stick(); }
+    }
+    if (pendText) queueReveal();
+    else if (revealWait) { const f = revealWait; revealWait = null; f(); }
   };
+  const queueReveal = () => { if (revealQ || streamDone) return; revealQ = true; setTimeout(() => requestAnimationFrame(revealTick), Math.max(0, 40 - (performance.now() - lastPaint))); };
+  const flushReveal = () => { if (pendText) { m.text += pendText; pendText = ''; } if (revealWait) { const f = revealWait; revealWait = null; f(); } };
   const onThink = t => {
     m.thinking += t;
     if (!deep) return;
@@ -414,7 +431,7 @@ async function generate(conv, m, node) {
     const sec = Math.max(1, Math.round((performance.now() - t0) / 1000));
     m.thinkSec = sec;
     think.classList.remove('thinking');
-    $('.lbl', think).textContent = state.abort ? '思考已中断' : (steps.length ? '已深度思考 · 联网搜索 ' + steps.length + ' 次' : '已深度思考');
+    $('.lbl', think).textContent = state.abort ? '思考已中断' : thinkLabel(steps.length);
     $('.think-time', think).textContent = '用时 ' + sec + ' 秒';
     await Orb.settle(520);
     if (!state.abort) { think.classList.remove('open'); await sleep(340); }
@@ -439,13 +456,17 @@ async function generate(conv, m, node) {
         (calls || []).forEach(c => {
           if (c.reasoning_content) { closeSeg(); onThink(c.reasoning_content); closeSeg(); }
           ((c.calls || [])).forEach(call => {
-            const qs = (call.action && call.action.queries) || [];
-            qs.forEach(q => {
-              const step = { q: q, sources: [] };
-              steps.push(step); blocks.push({ q: q, sources: [] });
+            const a = call.action || call.input || {}, kind = String(a.action || a.type || call.kind || '');
+            const add = step => {
+              steps.push(step); blocks.push(step);
               if (deep) { closeSeg(); searchStep(inner, step); followThink(); stick(); }
-              else if (st && !rowOut) setStatus(st, '联网搜索中…');
-            });
+              else if (st && !rowOut) setStatus(st, step.kind === 'search' || !step.kind ? '联网搜索中…' : '正在抓取网页…');
+            };
+            const qs = a.queries || [];
+            if (qs.length) { qs.forEach(q => add({ q: q, kind: 'search', sources: [] })); return; }
+            if (kind === 'read_link' || call.type === 'deepseek_read_url' || call.name === 'deepseek_read_url') { if (a.url) add({ q: a.url, kind: 'read', url: a.url, sources: [] }); return; }
+            if (kind === 'open_page') { if (a.url) add({ q: a.url, kind: 'open', url: a.url, sources: [] }); return; }
+            if (kind === 'find_in_page') { if (a.url) add({ q: a.url, kind: 'find', url: a.url, pattern: a.pattern || '', sources: [] }); return; }
           });
         });
       },
@@ -460,26 +481,26 @@ async function generate(conv, m, node) {
         });
       },
       onText(t) {
-        m.text += t;
+        pendText += t;
         if (!gotText) {
           gotText = true;
-          lastPaint = performance.now();
           if (deep) gate = endThink().then(() => { gate = null; lastPaint = performance.now(); paintAI(node, m, false); stick(); });
-          else { outRow(); paintAI(node, m, false); stick(); }
-          return;
+          else outRow();
         }
-        if (gate) return;                 /* 思考框收尾中：收完再铺正文 */
-        queueText();
+        queueReveal();
       },
       onUsage(u) { m.usage = u; }
     });
   } catch (e) {
+    flushReveal();
     if (!state.abort) {
       const msg = String((e && e.message) || e) || '生成失败';
       UI.toast(msg, { icon: 'x' });
       if (!m.text) m.text = '生成失败：' + msg;
     }
   }
+  if (state.abort) flushReveal();        /* 手动停止：剩下的字直接放完，不再慢慢放 */
+  else if (pendText) await new Promise(res => { revealWait = res; queueReveal(); });
   if (gate) { try { await gate; } catch (e) {} }
   await endThink();
   outRow();
@@ -540,8 +561,17 @@ async function continueGenerate(id) {
   Neon.toUpper({ stiff: 64, damp: 15 }); waveComposer('up');
   const t0 = performance.now(), ctl = new AbortController(); state.ctl = ctl;
   follow = true;
-  let cq = false, cLast = 0, cDone = false;
-  const cFlush = () => { cq = false; if (cDone) return; cLast = performance.now(); paintAI(node, m, false); stick(); };
+  let cLast = 0, cDone = false, cPend = '', cQ = false, cWait = null;
+  const cTick = () => {
+    cQ = false; if (cDone) return;
+    if (cPend) {
+      const n = Math.min(cPend.length, Math.max(3, Math.ceil(cPend.length / 14)));
+      m.text += cPend.slice(0, n); cPend = cPend.slice(n);
+      cLast = performance.now(); paintAI(node, m, false); stick();
+    }
+    if (cPend) cQueue(); else if (cWait) { const f = cWait; cWait = null; f(); }
+  };
+  const cQueue = () => { if (cQ || cDone) return; cQ = true; setTimeout(() => requestAnimationFrame(cTick), Math.max(0, 40 - (performance.now() - cLast))); };
   try {
     await streamAI(c, m, {
       signal: ctl.signal,
@@ -549,11 +579,14 @@ async function continueGenerate(id) {
       extra: { role: 'user', content: '请接着上面的回答继续往下写，不要重复已经写过的内容。', images: [] },
       onThink() {}, onTool() {}, onCite() {},
       onUsage(u) { m.usage = u; },
-      onText(t) { m.text += t; if (!cq) { cq = true; setTimeout(() => requestAnimationFrame(cFlush), Math.max(0, 40 - (performance.now() - cLast))); } }
+      onText(t) { cPend += t; cQueue(); }
     });
   } catch (e) {
+    if (cPend) { m.text += cPend; cPend = ''; }
     if (!state.abort) UI.toast(String((e && e.message) || e) || '生成失败', { icon: 'x' });
   }
+  if (state.abort) { if (cPend) { m.text += cPend; cPend = ''; } }
+  else if (cPend) await new Promise(res => { cWait = res; cQueue(); });
   cDone = true;
   finishGeneration(c, m, node, t0);
 }
@@ -759,7 +792,7 @@ function openUsage(id) { const c = App.cur(), m = findMsg(id); if (c && m) UI.op
 /* ============================================================
    个人中心：资料卡 / 霓虹会员卡（翻转看用量）/ 关于 / 文档 / 头像
    ============================================================ */
-let passFlipped = false;   /* 保留变量名以兼容旧引用；卡片已不再翻转 */
+let passFlipped = false;
 function meId() { let id = store.get('meId', ''); if (!id) { id = Math.random().toString(36).slice(2, 8).toUpperCase(); store.set('meId', id); } return id; }
 function meUser() { const name = (store.get('meName', '') || ME_DEFAULT.name).trim() || ME_DEFAULT.name; return { name: name, initial: name.charAt(0), plan: ME_DEFAULT.plan, id: meId() }; }
 function mePlan() { return 'free'; }   /* 套餐暂未接后端：统一 Free 版 */
@@ -813,15 +846,23 @@ function renderMe() {
       '<div class="me-id"><b id="meName">' + esc(guest ? '未登录' : u.name) + '</b><span class="me-plan">' + (guest ? '访客模式' : 'Free 版') + '</span><em>' + (guest ? '登录后同步云端数据' : 'ID ' + u.id) + '</em></div>' +
       '<button class="me-edit" data-me="edit">编辑</button>' +
     '</section>' +
-    /* 会员卡：只有 Free 版，用量直接显示在正面（不再翻转，背面演示 Pro 已删） */
-    '<section class="pass" id="pass">' +
-      '<div class="pass-top"><span class="pass-brand">TOWNEE PASS</span><span class="pass-badge">FREE</span></div>' +
-      '<div class="pass-name">Free 版</div>' +
-      '<div class="pass-sub">V4.1-Flash · 快速 / 深度思考 / 联网搜索</div>' +
-      '<div class="pass-stats"><div><b>' + UI.fmtInt(s.tok) + '</b><span>tokens</span></div><div><b>¥' + s.cost.toFixed(3) + '</b><span>花费</span></div><div><b>' + s.convs + '</b><span>对话</span></div><div><b>' + s.msgs + '</b><span>消息</span></div></div>' +
-      '<div class="pass-chart">' + s.days.map(d => '<i class="' + (d.tok && d.tok === max ? 'top' : '') + '" style="--h:' + Math.max(8, Math.round(d.tok / max * 100)) + '%"></i>').join('') + '</div>' +
-      '<div class="pass-foot"><span>近 7 天用量 · ' + (s.peak ? '高峰' : '空闲') + '时段计价</span><span>V4 Pro ' + pPro + '% · V4.1-Flash ' + (100 - pPro) + '%</span></div>' +
-    '</section>' +
+    /* 会员卡：只有 Free 版；点一下翻到背面看用量（背面不再有 Pro 演示开关） */
+    '<div class="pass-wrap"><div class="pass' + (passFlipped ? ' flipped' : '') + '" id="pass" role="button" tabindex="0" aria-label="会员卡，点击翻转查看用量">' +
+      '<div class="pass-inner">' +
+        '<div class="pass-face front">' +
+          '<div class="pass-top"><span class="pass-brand">TOWNEE PASS</span><span class="pass-badge">FREE</span></div>' +
+          '<div class="pass-name">Free 版</div>' +
+          '<div class="pass-sub">V4.1-Flash · 快速 / 深度思考 / 联网搜索</div>' +
+          '<div class="pass-foot"><span>累计已用 ' + UI.fmtInt(s.tok) + ' tokens</span><span class="pass-flip">' + icon('refresh') + '点击翻转看用量</span></div>' +
+        '</div>' +
+        '<div class="pass-face back">' +
+          '<div class="pass-top"><span class="pass-back-title">用量概览 · ' + (s.peak ? '高峰' : '空闲') + '时段计价</span></div>' +
+          '<div class="pass-stats"><div><b>' + UI.fmtInt(s.tok) + '</b><span>tokens</span></div><div><b>¥' + s.cost.toFixed(3) + '</b><span>花费</span></div><div><b>' + s.convs + '</b><span>对话</span></div><div><b>' + s.msgs + '</b><span>消息</span></div></div>' +
+          '<div class="pass-chart">' + s.days.map(d => '<i class="' + (d.tok && d.tok === max ? 'top' : '') + '" style="--h:' + Math.max(8, Math.round(d.tok / max * 100)) + '%"></i>').join('') + '</div>' +
+          '<div class="pass-foot"><span>V4 Pro ' + pPro + '% · V4.1-Flash ' + (100 - pPro) + '%</span><span class="pass-flip">' + icon('refresh') + '翻回正面</span></div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>' +
     '<section class="me-list me-in" style="--i:2">' +
       (guest ? '<button class="me-row" data-me="login">' + icon('user') + '<span>登录 / 注册</span><em>邮箱登录</em></button>' : '') +
       '<button class="me-row" data-me="export">' + icon('download') + '<span>导出聊天记录</span><em>Markdown / JSON / TXT</em></button>' +
@@ -863,6 +904,14 @@ function clearAllConvs() {
   App.persist(); App.renderSidebar(); App.newChat(true);
   renderMe();
   UI.toast('已清空全部对话', { icon: 'trash', undo: () => { state.convs = backup; App.persist(); App.renderSidebar(); renderMe(); } });
+}
+/* 会员卡随手势轻微倾斜（仅鼠标） */
+function bindPassTilt() {
+  const sc = $('#meScroll'); if (!sc) return;
+  const set = (p, x, y) => { p.style.setProperty('--rx', (y * -9).toFixed(2) + 'deg'); p.style.setProperty('--ry', (x * 11).toFixed(2) + 'deg'); };
+  sc.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const p = e.target.closest('#pass'); if (!p) return; const r = p.getBoundingClientRect(); set(p, (e.clientX - r.left) / r.width - .5, (e.clientY - r.top) / r.height - .5); });
+  const reset = e => { const p = e.target.closest && e.target.closest('#pass'); if (p) { p.style.setProperty('--rx', '0deg'); p.style.setProperty('--ry', '0deg'); } };
+  sc.addEventListener('pointerleave', reset); sc.addEventListener('pointercancel', reset); sc.addEventListener('pointerup', reset);
 }
 /* ---------- 关于页 ---------- */
 function openAbout() { const a = $('#about'); a.classList.add('open'); a.setAttribute('aria-hidden', 'false'); $('#me').classList.add('pushed'); haptic(8); }
@@ -1033,10 +1082,6 @@ function bindMsgEvents() {
   chat.addEventListener('wheel', () => { follow = false; }, { passive: true });
   chat.addEventListener('touchmove', () => { follow = false; }, { passive: true });
   document.addEventListener('selectionchange', () => { if (state.selecting) updateSelInfo(); });
-  window.addEventListener('message', e => {
-    const h = e.data && e.data.__towneeH; if (!h) return;
-    $$('iframe', msgs).forEach(f => { if (f.contentWindow === e.source) f.style.height = clamp(h + 2, 60, 480) + 'px'; });
-  });
 }
 
 /* ---------- 打开历史对话 ---------- */

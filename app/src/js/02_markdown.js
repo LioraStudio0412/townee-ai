@@ -51,7 +51,7 @@ const MD = (() => {
   }
 
   /* ---------- 代码卡片 ---------- */
-  const RESIZE_JS = '<script>try{new ResizeObserver(function(){parent.postMessage({__towneeH:document.documentElement.scrollHeight},\"*\")}).observe(document.documentElement)}catch(e){}<\/script>';
+  const RESIZE_JS = '';   /* 预览高度固定，内部自己滚动，不再跟着内容长高 */
   function codeCard(lang, code, closed, final) {
     const label = LANG[lang] || (lang ? lang.toUpperCase() : 'TEXT');
     const isPy = lang === 'python' || lang === 'py';
@@ -61,7 +61,7 @@ const MD = (() => {
         '<div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">HTML · 实时预览</span>' +
         '<div class="code-btns"><div class="mini-seg"><button class="cb on" data-act="preview">预览</button><button class="cb" data-act="source">代码</button></div>' +
         '<button class="cb" data-act="copy">' + icon('copy') + '复制</button></div></div>' +
-        (live ? '<div class="html-view"><iframe sandbox="allow-scripts" scrolling="no" srcdoc="' + esc(code + RESIZE_JS) + '"></iframe><div class="html-live">实时预览</div></div>'
+        (live ? '<div class="html-view"><iframe sandbox="allow-scripts" scrolling="auto" srcdoc="' + esc(code + RESIZE_JS) + '"></iframe><div class="html-live">实时预览</div></div>'
               : '<div class="html-pending"><i></i>正在生成页面…</div>') +
         '<pre class="hidden"><code>' + (final ? highlight(code, 'html') : esc(code)) + '</code></pre></div>';
     }

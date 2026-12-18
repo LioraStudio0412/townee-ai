@@ -386,7 +386,7 @@ html[data-theme="dark"] .cite{color:#C7A2FF}
 .code-out b::before{content:'';width:6px;height:6px;border-radius:50%;background:#28C840;box-shadow:0 0 0 3px rgba(40,200,64,.18)}
 .html-view{position:relative;background:#fff}
 .html-view.hidden{display:none}
-.html-view iframe{display:block;width:100%;height:240px;border:0;background:#fff;transition:height .4s var(--spring-soft)}
+.html-view iframe{display:block;width:100%;height:min(52vh,420px);border:0;background:#fff}
 .html-live{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#fff;padding:4px 9px;border-radius:999px;background:rgba(16,18,22,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
 .html-live::before{content:'';width:6px;height:6px;border-radius:50%;background:#4ADE80;animation:blink 1.4s ease-in-out infinite}
 .html-pending{padding:16px;font-size:13px;color:var(--text-3);display:flex;align-items:center;gap:8px}
@@ -568,26 +568,40 @@ html[data-theme="dark"] .me-plan{color:#C7A2FF}
 .me-edit{position:relative;z-index:1;flex:0 0 auto;height:32px;padding:0 13px;border-radius:16px;font-size:13px;font-weight:600;color:var(--text-2);background:var(--surface-3);transition:transform .45s var(--spring)}
 .me-edit:active{transform:scale(.93)}
 /* 霓虹会员卡：只有 Free 版，用量直接显示在正面。不做 3D 翻转（真机上会和「关于」页穿模） */
-.pass{--pbg:linear-gradient(140deg,#FFFFFF 0%,#F6F1FF 48%,#FFF1F7 100%);--pfg:#1B1B1F;--psub:rgba(27,27,31,.64);--pdim:rgba(27,27,31,.46);--pchip:rgba(27,27,31,.06);--pline:rgba(27,27,31,.12);--pglow:rgba(56,193,226,.2);
-  position:relative;margin:0 0 14px;border-radius:28px;overflow:hidden;color:var(--pfg);padding:18px 20px;display:flex;flex-direction:column;
-  background:var(--pbg);box-shadow:0 16px 40px rgba(112,63,168,.16),inset 0 0 0 1px var(--pline);animation:msgIn .6s var(--ease-out) both}
-html[data-theme="dark"] .pass{--pbg:linear-gradient(140deg,#13151E 0%,#1B1731 48%,#231A2F 100%);--pfg:#fff;--psub:rgba(255,255,255,.78);--pdim:rgba(255,255,255,.6);--pchip:rgba(255,255,255,.14);--pline:rgba(255,255,255,.1);--pglow:rgba(56,193,226,.34)}
-.pass::before{content:'';position:absolute;inset:0;border-radius:28px;padding:1.6px;background:conic-gradient(from 140deg,#38C1E2,#703FA8,#D0438D,#E6A249,#38C1E2);
+.pass-wrap{margin:0 0 14px;perspective:1500px;-webkit-perspective:1500px;animation:msgIn .7s var(--ease-out) both;animation-delay:.06s}
+.pass{transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d;-webkit-transform-style:preserve-3d;cursor:pointer;outline:0}
+.pass-inner{position:relative;height:214px;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .9s cubic-bezier(.3,1.12,.4,1)}
+.pass.flipped .pass-inner{transform:rotateY(180deg)}
+.pass-face{--pbg:linear-gradient(140deg,#FFFFFF 0%,#F6F1FF 48%,#FFF1F7 100%);--pfg:#1B1B1F;--psub:rgba(27,27,31,.64);--pdim:rgba(27,27,31,.46);--pchip:rgba(27,27,31,.06);--pline:rgba(27,27,31,.12);--pglow:rgba(56,193,226,.2);--pglow2:rgba(224,67,141,.16);
+  position:absolute;inset:0;border-radius:28px;overflow:hidden;color:var(--pfg);padding:18px 20px;display:flex;flex-direction:column;
+  background:var(--pbg);box-shadow:0 16px 40px rgba(112,63,168,.16),inset 0 0 0 1px var(--pline);
+  backface-visibility:hidden;-webkit-backface-visibility:hidden}
+html[data-theme="dark"] .pass-face{--pbg:linear-gradient(140deg,#13151E 0%,#1B1731 48%,#231A2F 100%);--pfg:#fff;--psub:rgba(255,255,255,.78);--pdim:rgba(255,255,255,.6);--pchip:rgba(255,255,255,.14);--pline:rgba(255,255,255,.1);--pglow:rgba(56,193,226,.34);--pglow2:rgba(224,67,141,.34)}
+.pass-face.back{transform:rotateY(180deg)}
+.pass.flipped .pass-face.front,.pass:not(.flipped) .pass-face.back{pointer-events:none}
+.pass-face::before{content:'';position:absolute;inset:0;border-radius:28px;padding:1.6px;background:conic-gradient(from 140deg,#38C1E2,#703FA8,#D0438D,#E6A249,#38C1E2);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
-.pass::after{content:'';position:absolute;left:-16%;top:-64%;width:76%;height:170%;border-radius:50%;background:radial-gradient(closest-side,var(--pglow),transparent);pointer-events:none}
+.pass-face::after{content:'';position:absolute;left:-16%;top:-64%;width:76%;height:170%;border-radius:50%;background:radial-gradient(closest-side,var(--pglow),transparent);pointer-events:none}
+.pass-face.back::after{left:auto;right:-16%;background:radial-gradient(closest-side,var(--pglow2),transparent)}
 .pass-top,.pass-name,.pass-sub,.pass-foot,.pass-stats,.pass-chart{position:relative;z-index:1}
 .pass-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pass-brand{font-size:11.5px;font-weight:700;letter-spacing:2.6px;color:var(--psub)}
 .pass-badge{padding:3px 11px;border-radius:11px;font-size:11.5px;font-weight:800;letter-spacing:1.6px;color:var(--pfg);background:var(--pchip);box-shadow:inset 0 0 0 1px var(--pline)}
-.pass-name{margin-top:14px;font-size:31px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.pass.pro .pass-badge{color:#fff;background:linear-gradient(100deg,#38C1E2,#703FA8 40%,#D0438D 75%,#E6A249);box-shadow:0 4px 16px rgba(208,67,141,.4)}
+.pass-name{margin-top:auto;font-size:31px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
 .pass-sub{margin-top:7px;font-size:13px;color:var(--psub);line-height:1.5}
 .pass-foot{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--pdim)}
-.pass-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.pass-flip{display:inline-flex;align-items:center;gap:5px}
+.pass-flip svg{width:14px;height:14px}
+.pass-back-title{font-size:12.5px;font-weight:650;color:var(--psub)}
+.pass-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
 .pass-stats b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
 .pass-stats span{display:block;margin-top:2px;font-size:10.5px;color:var(--pdim)}
 .pass-chart{display:flex;align-items:flex-end;gap:6px;height:44px;margin-top:12px}
 .pass-chart i{flex:1 1 0;height:var(--h);min-height:3px;border-radius:4px;background:linear-gradient(180deg,#38C1E2,#703FA8);opacity:.92;transform-origin:50% 100%;animation:barGrow .7s var(--ease-out) both}
 .pass-chart i.top{background:linear-gradient(180deg,#E6A249,#D0438D)}
+/* 关于页盖上来时把卡片藏掉：3D 上下文会让它穿过关于页的底色（穿模） */
+#me.pushed .pass-wrap{visibility:hidden}
 @keyframes barGrow{from{transform:scaleY(0);opacity:.4}to{transform:none;opacity:1}}
 /* 功能列表 */
 .me-list{border-radius:26px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);padding:6px;margin-bottom:12px}
@@ -1132,20 +1146,14 @@ html.acct-on .glass-btn,html.acct-on .glass-pill,html.acct-on .composer-box,html
 html.lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.lite .glass-btn,html.lite .glass-pill,html.lite .composer-box,html.lite .chip,html.lite #scrollBtn,html.lite .pop,html.lite .doc-head{background:var(--surface)}
 html.lite .composer-box::before,html.lite .composer-box::after{display:none}
-html.lite #mainShadow{display:none}
-/* 侧栏开合：只平移，不缩放、不做圆角裁切（整屏重新光栅化是右滑掉帧的来源） */
-html.lite #app.sb-open:not(.docked) #main{transform:translateX(calc(var(--sb-ov) + 6px));clip-path:none}
-html.lite #app.sb-drag #main{clip-path:none}
 html.lite #me.pushed{transform:translateY(calc(var(--safe-t) + 12px))}
 html.lite .pop,html.lite .pop.open{filter:none!important}
 html.lite .think-row.out{filter:none}
 html.lite #hero.hide{filter:none}
 /* 入场动画去掉模糊滤镜（滤镜动画在手机上最贵）；历史消息不再逐条入场（几十条同时动画 = 几十个合成层） */
-html.lite .msg,html.lite .me-profile,html.lite .pass,html.lite .me-in,html.lite .hero-logo,html.lite .hero-title{animation-name:liteIn}
+html.lite .msg,html.lite .me-profile,html.lite .pass-wrap,html.lite .me-in{animation-name:liteIn}
 html.lite .msg{animation:none}
 html.lite #splash.done{display:none}
-/* 主区域不再做圆角裁切：clip-path 罩在滚动容器上，每滚一帧都要重新光栅化 */
-html.lite #main{clip-path:none;transition:transform .6s var(--spring-soft), left .42s var(--spring-soft)}
 /* 常驻循环动画（背景位移类）无法走合成层，会一直重绘；精简模式全部停掉 */
 html.lite .avatar-me,html.lite .sb-new .plus,html.lite .hero-title,html.lite .think-row .tl,html.lite .think.thinking .lbl{animation:none}
 html.lite #hero.enter .hero-logo,html.lite #hero.enter .hero-title{animation:liteIn .9s var(--ease-out) both}

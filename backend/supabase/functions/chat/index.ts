@@ -33,7 +33,8 @@ Deno.serve(async (req) => {
       thinking: { type: deep ? 'enabled' : 'disabled' },
       safety_check: { level: 'high' },
     };
-    if (body.search) payload.tools = [{ type: 'deepseek_web_search', name: 'deepseek_web_search' }];
+    /* 联网搜索 + 阅读链接（网页抓取）一起给模型，由它自己决定用哪个 */
+    if (body.search) payload.tools = [{ type: 'deepseek_web_search', name: 'deepseek_web_search' }, { type: 'deepseek_read_url', name: 'deepseek_read_url' }];
 
     const up = await fetch(DS + '/chat/completions', {
       method: 'POST',
