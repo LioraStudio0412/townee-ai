@@ -842,6 +842,7 @@ const Splash = (() => {
     const on = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
     on('spLogin', 'click', openAuth);
     on('spGh', 'click', () => { haptic(8); location.href = SB.ghStart(); });
+    on('spGh2', 'click', () => { haptic(8); location.href = SB.ghStart(); });
     on('spSkip', 'click', () => reveal('guest'));
     on('spSkip2', 'click', () => reveal('guest'));
     on('spAuthBack', 'click', back);

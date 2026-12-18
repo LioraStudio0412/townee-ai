@@ -945,6 +945,9 @@ html[data-theme="dark"] .sp-cta::after{background:linear-gradient(180deg,rgba(25
 .sp-alt{margin:12px auto 0;font-size:14.5px;font-weight:500;color:var(--text-2);padding:9px 16px;border-radius:16px;transition:background-color .2s, color .25s, opacity .25s}
 .sp-alt:active{background:var(--surface-2)}
 .sp-alt[disabled]{color:var(--text-3);pointer-events:none}
+/* 邮箱页里的 GitHub 入口：和「暂不登录」同一行文字按钮，多一个图标 */
+.sp-alt.gh{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--text);margin-top:14px}
+.sp-alt.gh svg{width:18px;height:18px}
 /* 验证页：密码 / 验证码在同一位置交叉淡入，容器高度不变，卡片不会跳 */
 .sp-vw{position:relative;height:58px;margin-bottom:2px}
 .sp-vw > *{position:absolute;left:0;right:0;top:0;transition:opacity .3s ease, transform .5s var(--spring-soft)}
