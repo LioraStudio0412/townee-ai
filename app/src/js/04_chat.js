@@ -406,7 +406,7 @@ async function generate(conv, m, node) {
   let pendText = '', revealQ = false, revealWait = null;
   const revealTick = () => {
     revealQ = false;
-    if (streamDone) return;
+    if (streamDone || gate) return;        /* 思考框收尾中：先不取字，收完再开始逐字放 */
     if (pendText) {
       const n = Math.min(pendText.length, Math.max(3, Math.ceil(pendText.length / 14)));
       m.text += pendText.slice(0, n); pendText = pendText.slice(n);
@@ -484,7 +484,7 @@ async function generate(conv, m, node) {
         pendText += t;
         if (!gotText) {
           gotText = true;
-          if (deep) gate = endThink().then(() => { gate = null; lastPaint = performance.now(); paintAI(node, m, false); stick(); });
+          if (deep) gate = endThink().then(() => { gate = null; lastPaint = performance.now(); queueReveal(); });
           else outRow();
         }
         queueReveal();
@@ -500,8 +500,8 @@ async function generate(conv, m, node) {
     }
   }
   if (state.abort) flushReveal();        /* 手动停止：剩下的字直接放完，不再慢慢放 */
-  else if (pendText) await new Promise(res => { revealWait = res; queueReveal(); });
   if (gate) { try { await gate; } catch (e) {} }
+  if (pendText) await new Promise(res => { revealWait = res; queueReveal(); });
   await endThink();
   outRow();
   streamDone = true;                      /* 收尾：停掉还在排队的节流重绘，交给最终渲染 */
