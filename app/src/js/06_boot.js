@@ -330,7 +330,10 @@ function boot() {
   Splash.start();
   Acct.bind();
 }
-boot();
+/* GitHub 授权跳回时地址栏带着令牌：先换成会话，再正常启动 */
+if (SB.hasOAuth && SB.hasOAuth()) {
+  SB.adoptOAuth().then(r => { if (r && !r.ok && r.err) setTimeout(() => UI.toast(r.err, { icon: 'x' }), 1500); boot(); }, boot);
+} else boot();
 </script>
 </body>
 </html>

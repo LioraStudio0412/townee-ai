@@ -12,6 +12,22 @@ Deno.serve(async (req) => {
     if (error || !user) return json({ error: 'unauthorized' }, 401);
 
     const body = await req.json().catch(() => ({}));
+    if (body.action === 'gh') {
+      /* GitHub 账号信息：登录名 + 公开仓库数（GitHub 公开接口即可，不需要令牌） */
+      const ids = (user.identities || []) as Array<{ provider?: string; identity_id?: string; identity_data?: Record<string, unknown> }>;
+      const gh = ids.find(i => i.provider === 'github');
+      if (!gh) return json({ error: 'not a github account' }, 400);
+      const d = gh.identity_data || {};
+      const login = String(d.user_name || d.preferred_username || '');
+      let repos: number | null = null, url = login ? 'https://github.com/' + login : '';
+      if (login) {
+        try {
+          const r = await fetch('https://api.github.com/users/' + encodeURIComponent(login), { headers: { accept: 'application/vnd.github+json', 'user-agent': 'townee-ai' } });
+          if (r.ok) { const j = await r.json(); if (typeof j.public_repos === 'number') repos = j.public_repos; if (j.html_url) url = String(j.html_url); }
+        } catch (e) { /* 查不到就留空 */ }
+      }
+      return json({ ok: true, login, id: String(d.id || gh.identity_id || ''), repos, url, avatar: String(d.avatar_url || '') });
+    }
     if (body.action !== 'delete') return json({ error: 'unknown action' }, 400);
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const { error: e2 } = await admin.auth.admin.deleteUser(user.id);

@@ -105,8 +105,27 @@ const SB = (() => {
   const user = () => (session ? session.user : null);
   const uid = () => (session && session.user ? session.user.id : null);
 
+  /* ---------- GitHub 一键登录（OAuth 隐式流：授权完带着令牌跳回本页） ---------- */
+  const oauthHash = () => { try { return new URLSearchParams((location.hash || '').replace(/^#/, '')); } catch (e) { return new URLSearchParams(''); } };
+  const hasOAuth = () => { const q = oauthHash(); return q.has('access_token') || q.has('error') || q.has('error_description'); };
+  const oauthUrl = (provider, scopes) => BASE + '/auth/v1/authorize?provider=' + encodeURIComponent(provider) +
+    '&redirect_to=' + encodeURIComponent(location.origin + location.pathname) + (scopes ? '&scopes=' + encodeURIComponent(scopes) : '');
+  async function adoptOAuth() {
+    const q = oauthHash(), at = q.get('access_token'), err = q.get('error_description') || q.get('error');
+    const clean = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
+    if (!at) { clean(); return err ? { ok: false, err: /access_denied/i.test(err) ? '已取消 GitHub 授权' : 'GitHub 授权没有完成，请再试一次' } : null; }
+    let u = null;
+    try { const r = await fetch(BASE + '/auth/v1/user', { headers: { apikey: KEY, Authorization: 'Bearer ' + at } }); u = await r.json(); } catch (e) { u = null; }
+    clean();
+    if (!u || !u.id) return { ok: false, err: 'GitHub 授权没有完成，请再试一次' };
+    const exp = Number(q.get('expires_in') || 3600);
+    save({ access_token: at, refresh_token: q.get('refresh_token') || '', token_type: 'bearer', expires_in: exp,
+      expires_at: Math.floor(Date.now() / 1000) + exp, provider_token: q.get('provider_token') || '', user: u });
+    return { ok: true };
+  }
+
   return {
-    ready, restore, user, uid, errMsg, token, call,
+    ready, restore, user, uid, errMsg, token, call, hasOAuth, oauthUrl, adoptOAuth,
     /* 邮箱验证码（登录 / 注册）；create=true 时邮箱没注册过会自动建号 */
     signInWithOtp: (email, create) => call('/auth/v1/otp', { noAuth: true, body: { email: email, create_user: !!create } }),
     /* 找回密码验证码 */
@@ -144,7 +163,7 @@ const SB = (() => {
    ============================================================ */
 const Cloud = (() => {
   const PREFS = ['theme', 'mode', 'model', 'search', 'speed', 'haptic'];
-  let sig = {}, timer = 0, prefTimer = 0, busy = false, again = false;
+  let sig = {}, timer = 0, prefTimer = 0, busy = false, again = false, hasProfile = false, needsProfile = false;
   const prefsNow = () => { const o = {}; PREFS.forEach(k => { o[k] = store.get(k, null); }); return o; };
   const sigOf = c => c.id + '|' + c.title + '|' + c.updated + '|' + c.messages.map(m =>
     m.id + ':' + (m.text || '').length + ':' + (m.thinking || '').length + ':' + (m.liked || 0) + ':' + (m.stopped ? 1 : 0) + ':' + (m.time || 0)).join(',');
@@ -164,13 +183,16 @@ const Cloud = (() => {
   async function load() {
     const uid = SB.uid(); if (!uid) return false;
     const [prof, set, convs, msgs] = await Promise.all([
-      SB.rest('profiles', { query: 'select=name,avatar,email,has_pwd&id=eq.' + uid }),
+      SB.rest('profiles', { query: 'select=name,avatar,email,has_pwd,created_at,updated_at&id=eq.' + uid }),
       SB.rest('settings', { query: 'select=data&user_id=eq.' + uid }),
       SB.rest('conversations', { query: 'select=id,title,model,updated_at&order=updated_at.desc&limit=300' }),
       SB.rest('messages', { query: 'select=id,conv_id,role,text,images,mode,meta,created_at&order=created_at.asc&limit=4000' })
     ]);
     if (!convs.ok) return false;
     const p = prof.ok && prof.data && prof.data[0];
+    hasProfile = !!p;
+    /* 资料行是建号时自动插入的；从没被改过（没走过注册收尾 / 改资料）就还要补资料 */
+    needsProfile = !p || !!(p.created_at && p.updated_at && p.created_at === p.updated_at);
     if (p) {
       store.set('meName', p.name || ''); store.set('meAvatar', p.avatar || '');
       if (p.email) store.set('meEmail', p.email);
@@ -250,7 +272,7 @@ const Cloud = (() => {
     ['meName', 'meAvatar', 'meEmail', 'hasPwd', 'convs', 'plan'].forEach(k => { try { localStorage.removeItem('townee.' + k); } catch (e) {} });
     try { state.convs = []; state.curId = null; } catch (e) {}
   }
-  return { load, sync, touch, touchPrefs, savePrefs, saveProfile, wipe, PREFS };
+  return { load, sync, touch, touchPrefs, savePrefs, saveProfile, wipe, PREFS, get hasProfile() { return hasProfile; }, get needsProfile() { return needsProfile; } };
 })();
 
 /* 图片压缩：长边不超过 max，输出 JPEG data URL（发请求与存云端都更省） */

@@ -20,10 +20,29 @@ const Auth = (() => {
   };
 
   /* 启动时恢复登录态：刷新页面不掉登录 */
+  /* ---------- GitHub 授权登录 ---------- */
+  const ghIdentity = () => { const u = SB.user(); if (!u || !Array.isArray(u.identities)) return null; for (const i of u.identities) if (i && i.provider === 'github') return i; return null; };
+  const isGitHub = () => !!ghIdentity();
+  const gh = () => {
+    const i = ghIdentity(), d = (i && i.identity_data) || {}, login = String(d.user_name || d.preferred_username || '');
+    return { login: login, id: String(d.id || (i && i.identity_id) || ''), avatar: String(d.avatar_url || ''), url: String(d.html_url || (login ? 'https://github.com/' + login : '')) };
+  };
+  /* GitHub 新用户收尾：只写昵称和头像，不设密码 */
+  async function finishGitHubRegister(name, avatar) {
+    const u = SB.user(); if (!u) return { ok: false, err: '登录状态已失效，请重新授权' };
+    const nm = String(name || '').trim().slice(0, 16);
+    if (!nm) return { ok: false, err: '请填写你的 ID' };
+    const d = await SB.updateUser({ data: { name: nm } });
+    if (!d.ok) return { ok: false, err: SB.errMsg(d, '保存失败') };
+    store.set('meName', nm); store.set('meAvatar', avatar || ''); store.set('hasPwd', false);
+    set(Object.assign({}, get(), { name: nm, method: 'github' }));
+    await Cloud.saveProfile({ name: nm, avatar: avatar || '', has_pwd: false });
+    return { ok: true, name: nm };
+  }
   function restore() {
     if (!SB.restore()) return false;
     const u = SB.user();
-    set({ status: 'in', email: u.email || '', at: Date.parse(u.created_at || '') || Date.now(), method: 'session' });
+    set({ status: 'in', email: u.email || '', at: Date.parse(u.created_at || '') || Date.now(), method: isGitHub() ? 'github' : 'session' });
     if (!store.get('meName', '')) store.set('meName', (u.user_metadata && u.user_metadata.name) || String(u.email || '').split('@')[0]);
     return true;
   }
@@ -96,7 +115,10 @@ const Auth = (() => {
     if (!u) return { ok: false, err: '登录状态已失效' };
     if (em === norm(u.email)) return { ok: false, err: '新邮箱与当前邮箱相同' };
     const d = await SB.updateUser({ email: em });
-    return d.ok ? { ok: true } : { ok: false, err: SB.errMsg(d, '验证码发送失败') };
+    if (d.ok) return { ok: true };
+    const raw = String((d.data && (d.data.error_description || d.data.msg || d.data.message)) || '');
+    if (/already registered|already been registered|email.*already/i.test(raw)) return { ok: false, err: '这个邮箱已经被其他账号使用，换一个试试' };
+    return { ok: false, err: SB.errMsg(d, '验证码发送失败') };
   }
   async function changeMail(newEmail, code) {
     const em = norm(newEmail);
@@ -120,7 +142,7 @@ const Auth = (() => {
     clearLocal();
     await p;
   }
-  return { get, set, status, isIn, isGuest, validEmail, hasPwd, restore, check, sendCode, loginPwd, loginCode, finishRegister, setPassword, changePwd, sendMailCode, changeMail, destroy, guest, logout };
+  return { get, set, status, isIn, isGuest, validEmail, hasPwd, restore, check, sendCode, loginPwd, loginCode, finishRegister, finishGitHubRegister, setPassword, changePwd, sendMailCode, changeMail, destroy, guest, logout, isGitHub, gh };
 })();
 
 /* 访客模式：可写操作统一拦下并提示登录 */
@@ -253,7 +275,7 @@ const Splash = (() => {
     }, T_WORD);
     /* 问候 → 按钮 / 进度条 */
     later(() => el('spHello').classList.add('in'), T_HELLO);
-    if (mode === 'in') later(() => { el('spLoad').classList.add('in'); runLoad(() => reveal('in')); }, T_HELLO);
+    if (mode === 'in') later(() => { el('spLoad').classList.add('in'); runLoad(() => { if (Auth.isGitHub() && Cloud.needsProfile) openGhProfile(); else reveal('in'); }); }, T_HELLO);
     else later(() => el('spActions').classList.add('in'), T_ACT);
   }
 
@@ -292,6 +314,7 @@ const Splash = (() => {
     ['spEmailBox', 'spPwdRow', 'spNameBox'].forEach(id => el(id).classList.remove('filled'));
     setProfileMode('reg');
     setDots(0, 2);
+    const bk = el('spAuthBack'), dt = el('spAuthDots'); if (bk) bk.style.display = ''; if (dt) dt.style.display = '';
     const st = el('spAuthStage');
     $$('.sp-page', st).forEach(p => { const on = p.dataset.page === 'email'; p.classList.toggle('on', on); if (on) p.removeAttribute('inert'); else p.setAttribute('inert', ''); });
     $$('.sp-page-in', st).forEach(n => { n.style.transform = ''; });
@@ -300,13 +323,14 @@ const Splash = (() => {
   function setProfileMode(mode) {
     const pg = el('spAuthStage').querySelector('[data-page="profile"]');
     if (!pg) return;
-    const reset = mode === 'reset', h = pg.querySelector('.sp-h'), p = pg.querySelector('.sp-p');
-    if (h) h.textContent = reset ? '设置新密码' : '给自己起个名字';
-    if (p) p.textContent = reset ? '设好之后，下次就能直接用密码登录' : '再设一个登录密码，下次就不用收验证码了';
+    const reset = mode === 'reset', gh = mode === 'gh', h = pg.querySelector('.sp-h'), p = pg.querySelector('.sp-p');
+    if (h) h.textContent = gh ? '完善你的资料' : reset ? '设置新密码' : '给自己起个名字';
+    if (p) p.textContent = gh ? 'GitHub 授权登录不用设密码，头像和 ID 已经帮你填好了' : reset ? '设好之后，下次就能直接用密码登录' : '再设一个登录密码，下次就不用收验证码了';
     el('spAv').style.display = reset ? 'none' : '';
     el('spNameBox').style.display = reset ? 'none' : '';
+    el('spPwdSetRow').style.display = gh ? 'none' : '';
     const lbl = el('spPwdSetRow').querySelector('.sp-in-l'); if (lbl) lbl.textContent = reset ? '新密码（至少 8 位）' : '设置登录密码';
-    const t = el('spGoProfile').querySelector('span'); if (t) t.textContent = reset ? '完成' : '完成注册';
+    const t = el('spGoProfile').querySelector('span'); if (t) t.textContent = gh || reset ? '完成' : '完成注册';
   }
   function setDots(idx, n) { const d = el('spAuthDots'); if (!d) return; d.dataset.n = n; $$('i', d).forEach((x, i) => x.classList.toggle('on', i === idx)); }
   function showPage(name, dir, base) {
@@ -339,6 +363,25 @@ const Splash = (() => {
     else wordHead(880);
     if (!matchMedia('(pointer: coarse)').matches) focusLater('spEmail', 620);
   }
+  /* GitHub 新用户：授权回来后只补头像和 ID（不用设密码），补完走注册成功的欢迎流程 */
+  function openGhProfile() {
+    phase = 'login'; quick = true;
+    const g = Auth.gh();
+    el('spUi').classList.add('out');
+    const au = el('spAuth'); au.classList.add('open'); au.setAttribute('aria-hidden', 'false');
+    resetAuth();
+    aFlow = 'gh';
+    el('spName').value = g.login || ''; el('spNameBox').classList.add('filled');
+    regAvatar = g.avatar || ''; el('spAvIn').innerHTML = regAvatar ? '<img src="' + regAvatar + '" alt="">' : icon('user');
+    setProfileMode('gh');
+    const bk = el('spAuthBack'), dt = el('spAuthDots'); if (bk) bk.style.display = 'none'; if (dt) dt.style.display = 'none';
+    const pg = el('spAuthStage').querySelector('[data-page="profile"]');
+    pg.classList.remove('on');                         /* 让这一页也走一遍入场 */
+    showPage('profile', 0, 430);
+    const w = el('spWord'); if (w) { w.style.opacity = '1'; w.style.transform = pose(0, headDy(), .6, .6); }
+    Neon.set(.46, .58, 1.02, { stiff: 16, damp: 11 });
+    if (!matchMedia('(pointer: coarse)').matches) focusLater('spName', 620);
+  }
   function closeAuth() {
     const au = el('spAuth'); au.classList.remove('open'); au.setAttribute('aria-hidden', 'true');
     hideScene(); clearInterval(codeTimer); clearTimeout(guideTimer);
@@ -347,6 +390,7 @@ const Splash = (() => {
   function back() {
     haptic(6);
     if (scene) return;
+    if (aFlow === 'gh') return;                 /* GitHub 资料页只有一步，没有上一页 */
     if (aPage === 'profile') { setDots(1, 3); showPage('verify', -1); focusLater(aMethod === 'pwd' ? 'spPwd' : 'spCode', 480); return; }
     if (aPage === 'verify') { setDots(0, aFlow === 'reg' ? 3 : 2); showPage('email', -1); focusLater('spEmail', 480); return; }
     if (quick) reveal('guest'); else closeAuth();
@@ -467,14 +511,14 @@ const Splash = (() => {
   }
   async function goProfile() {
     if (phase !== 'login' || aPage !== 'profile' || busyProfile) return;
-    const nm = (el('spName').value || '').trim(), pw = el('spPwdSet').value, reset = aFlow === 'reset';
+    const nm = (el('spName').value || '').trim(), pw = el('spPwdSet').value, reset = aFlow === 'reset', gh = aFlow === 'gh';
     if (!reset && !nm) { setErr('spErrProfile', '请填写你的 ID'); shake(el('spNameBox')); return; }
-    if (!pw) { setErr('spErrProfile', reset ? '请输入新密码' : '请设置登录密码'); shake(el('spPwdSetRow')); return; }
-    if (pw.length < 8) { setErr('spErrProfile', '密码至少 8 位'); shake(el('spPwdSetRow')); return; }
+    if (!gh && !pw) { setErr('spErrProfile', reset ? '请输入新密码' : '请设置登录密码'); shake(el('spPwdSetRow')); return; }
+    if (!gh && pw.length < 8) { setErr('spErrProfile', '密码至少 8 位'); shake(el('spPwdSetRow')); return; }
     const btn = el('spGoProfile'), old = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<span class="sp-dot"></span>'; setErr('spErrProfile', '');
     busyProfile = true;
-    const r = reset ? await Auth.setPassword(pw) : await Auth.finishRegister(nm, pw, regAvatar);
+    const r = gh ? await Auth.finishGitHubRegister(nm, regAvatar) : reset ? await Auth.setPassword(pw) : await Auth.finishRegister(nm, pw, regAvatar);
     busyProfile = false;
     if (phase !== 'login') return;
     btn.disabled = false; btn.innerHTML = old;
@@ -798,6 +842,7 @@ const Splash = (() => {
   function bind() {
     const on = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
     on('spLogin', 'click', openAuth);
+    on('spGh', 'click', () => { haptic(8); location.href = SB.oauthUrl('github', 'read:user user:email'); });
     on('spSkip', 'click', () => reveal('guest'));
     on('spSkip2', 'click', () => reveal('guest'));
     on('spAuthBack', 'click', back);
@@ -870,15 +915,25 @@ const Acct = (() => {
   /* 每次渲染都追加一个新面板，切换时新旧两个面板做交叉位移 + 高度过渡 */
   function render() {
     const u = Auth.get(), body = el('acctBody'); if (!body) return null;
-    const has = Auth.hasPwd(), pane = document.createElement('div');
+    const has = Auth.hasPwd(), ghUser = Auth.isGitHub(), g = ghUser ? Auth.gh() : null, pane = document.createElement('div');
     pane.className = 'acct-pane';
     if (view === 'main') {
-      pane.innerHTML =
-        '<div class="acct-mail"><i data-icon="mail"></i><div><b>' + esc(u.email || '—') + '</b><span>' + (has ? '密码登录' : '验证码登录') + ' · 注册于 ' + fmt(u.at) + '</span></div></div>' +
-        '<button class="acct-row" data-acct="pwd"><i data-icon="lock"></i><span>修改密码</span><em>' + (has ? '定期更换更安全' : '设置登录密码') + '</em><i data-icon="chevronRight"></i></button>' +
-        '<button class="acct-row" data-acct="mail"><i data-icon="mail"></i><span>换绑邮箱</span><em>' + esc(u.email || '') + '</em><i data-icon="chevronRight"></i></button>' +
-        '<button class="acct-row danger" data-acct="kill"><i data-icon="trash"></i><span>注销账号</span><em>永久删除，不可恢复</em><i data-icon="chevronRight"></i></button>' +
-        '<p class="acct-note">账号、对话与设置都保存在云端并与本机同步；改密码、换绑邮箱与注销都会直接作用在云端账号上。</p>';
+      if (ghUser) {
+        /* GitHub 授权登录的账号：只显示 GitHub ID 和公开仓库数，不设密码；邮箱可以绑定 */
+        pane.innerHTML =
+          '<div class="acct-mail"><i data-icon="github"></i><div><b>@' + esc(g.login || 'GitHub') + '</b><span>GitHub ID · 授权登录</span></div></div>' +
+          '<div class="acct-gh"><div><b id="acRepos">…</b><span>公开仓库</span></div><div><b>' + fmt(u.at) + '</b><span>注册于</span></div></div>' +
+          '<button class="acct-row" data-acct="mail"><i data-icon="mail"></i><span>' + (u.email ? '换绑邮箱' : '绑定邮箱') + '</span><em>' + esc(u.email || '未绑定') + '</em><i data-icon="chevronRight"></i></button>' +
+          '<button class="acct-row danger" data-acct="kill"><i data-icon="trash"></i><span>注销账号</span><em>永久删除，不可恢复</em><i data-icon="chevronRight"></i></button>' +
+          '<p class="acct-note">GitHub 授权登录的账号不用设密码；绑定邮箱后，可以用邮箱验证码或 GitHub 登录（邮箱不能和已经注册的账号冲突）。公开仓库数来自 GitHub 公开接口。</p>';
+      } else {
+        pane.innerHTML =
+          '<div class="acct-mail"><i data-icon="mail"></i><div><b>' + esc(u.email || '—') + '</b><span>' + (has ? '密码登录' : '验证码登录') + ' · 注册于 ' + fmt(u.at) + '</span></div></div>' +
+          '<button class="acct-row" data-acct="pwd"><i data-icon="lock"></i><span>修改密码</span><em>' + (has ? '定期更换更安全' : '设置登录密码') + '</em><i data-icon="chevronRight"></i></button>' +
+          '<button class="acct-row" data-acct="mail"><i data-icon="mail"></i><span>换绑邮箱</span><em>' + esc(u.email || '') + '</em><i data-icon="chevronRight"></i></button>' +
+          '<button class="acct-row danger" data-acct="kill"><i data-icon="trash"></i><span>注销账号</span><em>永久删除，不可恢复</em><i data-icon="chevronRight"></i></button>' +
+          '<p class="acct-note">账号、对话与设置都保存在云端并与本机同步；改密码、换绑邮箱与注销都会直接作用在云端账号上。</p>';
+      }
     } else if (view === 'pwd') {
       pane.innerHTML =
         '<h4>' + (has ? '修改密码' : '设置登录密码') + '</h4>' +
@@ -888,24 +943,32 @@ const Acct = (() => {
         '<p class="sp-err" id="acErr"></p>' +
         '<div class="acct-btns"><button class="ghost" data-acct="back">返回</button><button class="pri" data-acct="pwdSave">保存</button></div>';
     } else if (view === 'mail') {
+      const bind = ghUser && !u.email;
       pane.innerHTML =
-        '<h4>换绑邮箱</h4>' +
-        '<label class="sp-field"><i data-icon="mail"></i><input id="acMail" type="email" inputmode="email" placeholder="新邮箱地址" spellcheck="false"></label>' +
+        '<h4>' + (bind ? '绑定邮箱' : '换绑邮箱') + '</h4>' +
+        '<label class="sp-field"><i data-icon="mail"></i><input id="acMail" type="email" inputmode="email" placeholder="' + (bind ? '要绑定的邮箱地址' : '新邮箱地址') + '" spellcheck="false"></label>' +
         '<div class="sp-field"><i data-icon="shield"></i><input id="acCode" type="text" inputmode="numeric" maxlength="6" placeholder="6 位验证码"><button class="sp-code-btn" id="acSend" type="button" data-acct="send">获取验证码</button></div>' +
         '<p class="sp-err" id="acErr"></p>' +
-        '<div class="acct-btns"><button class="ghost" data-acct="back">返回</button><button class="pri" data-acct="mailSave">确认换绑</button></div>' +
-        '<p class="acct-note">验证码会发到新邮箱，15 分钟内有效。</p>';
+        '<div class="acct-btns"><button class="ghost" data-acct="back">返回</button><button class="pri" data-acct="mailSave">' + (bind ? '确认绑定' : '确认换绑') + '</button></div>' +
+        '<p class="acct-note">验证码会发到新邮箱，15 分钟内有效。' + (ghUser ? '不能绑定已经被其他账号使用的邮箱；绑定后可以用邮箱验证码或 GitHub 登录。' : '') + '</p>';
     } else {
       pane.innerHTML =
         '<h4>注销账号</h4>' +
         '<p class="acct-warn">注销后将永久删除本机保存的账号、全部对话记录、昵称、头像与用量统计，<b>无法恢复</b>。建议先在「个人中心 → 导出聊天记录」备份需要保留的内容。</p>' +
-        '<label class="sp-field"><i data-icon="mail"></i><input id="acKill" type="text" placeholder="输入当前邮箱以确认" spellcheck="false"></label>' +
+        '<label class="sp-field"><i data-icon="' + (ghUser ? 'github' : 'mail') + '"></i><input id="acKill" type="text" placeholder="' + (ghUser ? '输入你的 GitHub ID 以确认' : '输入当前邮箱以确认') + '" spellcheck="false"></label>' +
         '<p class="sp-err" id="acErr"></p>' +
         '<div class="acct-btns"><button class="ghost" data-acct="back">再想想</button><button class="danger" data-acct="killGo">确认注销</button></div>';
     }
     body.appendChild(pane);
     hydrateIcons();
+    if (view === 'main' && ghUser) loadGh();
     return pane;
+  }
+  /* GitHub 公开仓库数（走服务端，避免浏览器被限流） */
+  async function loadGh() {
+    const d = await SB.fn('account', { action: 'gh' });
+    const n = el('acRepos'); if (!n) return;
+    n.textContent = d.ok && d.data && d.data.repos != null ? String(d.data.repos) : '—';
   }
   /* ---- 面板过渡：旧面板原地淡出、新面板从一侧滑入，子项依次升起，卡片顶边平滑伸缩 ----
      掉帧的根源有三个，这里逐个拆掉：
@@ -1001,15 +1064,17 @@ const Acct = (() => {
     codeTimer = setInterval(() => { n--; if (n <= 0) { clearInterval(codeTimer); b.disabled = false; b.textContent = '获取验证码'; } else b.textContent = n + ' 秒后重发'; }, 1000);
   }
   async function saveMail() {
+    const bind = Auth.isGitHub() && !Auth.get().email;
     err('处理中…');
     const r = await Auth.changeMail(el('acMail').value, el('acCode').value);
     if (!r.ok) { err(r.err); return; }
-    UI.toast('邮箱已更换', { icon: 'check' });
+    UI.toast(bind ? '邮箱已绑定' : '邮箱已更换', { icon: 'check' });
     syncMeUser(); go('main'); renderMe();
   }
   async function kill() {
-    const u = Auth.get(), v = (el('acKill').value || '').trim().toLowerCase();
-    if (v !== (u.email || '').toLowerCase()) { err('请输入当前邮箱以确认注销'); return; }
+    const u = Auth.get(), ghUser = Auth.isGitHub(), v = (el('acKill').value || '').trim().toLowerCase().replace(/^@/, '');
+    const want = ghUser ? (Auth.gh().login || '').toLowerCase() : (u.email || '').toLowerCase();
+    if (!want || v !== want) { err(ghUser ? '请输入你的 GitHub ID 以确认注销' : '请输入当前邮箱以确认注销'); return; }
     err('正在注销…');
     const r = await Auth.destroy();
     if (!r.ok) { err(r.err); return; }

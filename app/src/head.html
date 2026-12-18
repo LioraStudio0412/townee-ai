@@ -601,7 +601,14 @@ html[data-theme="dark"] .pass-face{--pbg:linear-gradient(140deg,#13151E 0%,#1B17
 .pass-chart i{flex:1 1 0;height:var(--h);min-height:3px;border-radius:4px;background:linear-gradient(180deg,#38C1E2,#703FA8);opacity:.92;transform-origin:50% 100%;animation:barGrow .7s var(--ease-out) both}
 .pass-chart i.top{background:linear-gradient(180deg,#E6A249,#D0438D)}
 /* 关于页盖上来时把卡片藏掉：3D 上下文会让它穿过关于页的底色（穿模） */
-#me.pushed .pass-wrap{visibility:hidden}
+/* 弹窗（账户中心 / 关于）升起时：会员卡退出 3D 上下文——3D 合成层会穿过弹窗底色（穿模），
+   改成平面显示后卡片留在原位、既不穿模也不会消失留白 */
+#me.pushed .pass-wrap{perspective:none;-webkit-perspective:none}
+#me.pushed .pass{transform:none;transform-style:flat;-webkit-transform-style:flat}
+#me.pushed .pass-inner{transform:none;transition:none;transform-style:flat;-webkit-transform-style:flat}
+#me.pushed .pass-face{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}
+#me.pushed .pass:not(.flipped) .pass-face.back{display:none}
+#me.pushed .pass.flipped .pass-face.front{display:none}
 @keyframes barGrow{from{transform:scaleY(0);opacity:.4}to{transform:none;opacity:1}}
 /* 功能列表 */
 .me-list{border-radius:26px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);padding:6px;margin-bottom:12px}
@@ -839,6 +846,14 @@ html[data-theme="dark"]{--sp-c1:#4FB9DC;--sp-c2:#8659C4;--sp-c3:#C4569D;--sp-c4:
   box-shadow:0 24px 46px -22px rgba(0,0,0,.75),0 2px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.95)}
 [data-theme="dark"] .sp-btn::after{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0) 44%)}
 [data-theme="dark"] .sp-btn .sp-shine{background:linear-gradient(100deg,rgba(255,255,255,0),rgba(112,63,168,.18),rgba(255,255,255,0))}
+/* GitHub 一键登录：次级按钮（描边玻璃 + 图标），不做流光 */
+.sp-btn.gh{height:52px;color:var(--text);background:var(--surface);letter-spacing:.6px;
+  box-shadow:0 16px 34px -18px rgba(20,22,30,.35),0 2px 8px rgba(20,22,30,.08),inset 0 0 0 1.5px var(--line)}
+.sp-btn.gh::before,.sp-btn.gh::after,.sp-btn.gh .sp-shine{display:none}
+.sp-btn.gh span{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.sp-btn.gh i{display:inline-flex;align-items:center}
+.sp-btn.gh svg{width:21px;height:21px}
+[data-theme="dark"] .sp-btn.gh{color:var(--text);background:var(--surface)}
 .sp-link{font-size:14.5px;font-weight:500;color:var(--text-2);padding:9px 16px;border-radius:16px;opacity:0;transform:translateY(16px);
   transition:opacity .45s var(--ease-out) .16s, transform .8s var(--spring-soft) .16s, background-color .2s}
 .sp-actions.in .sp-link{opacity:1;transform:none}
@@ -1106,6 +1121,11 @@ html[data-theme="dark"] .sp-fw .wc{--wo:.92}
 .acct-mail div{flex:1 1 auto;min-width:0}
 .acct-mail b{display:block;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acct-mail span{display:block;margin-top:2px;font-size:12px;color:var(--text-3)}
+/* GitHub 账号：公开仓库数 / 注册日期 */
+.acct-gh{display:flex;gap:8px;margin-bottom:10px}
+.acct-gh div{flex:1 1 0;min-width:0;padding:12px 14px;border-radius:20px;background:var(--surface-2)}
+.acct-gh b{display:block;font-size:17px;font-weight:680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct-gh span{display:block;margin-top:2px;font-size:12px;color:var(--text-3)}
 .acct-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;border-radius:20px;background:var(--surface-2);margin-bottom:8px;text-align:left;transition:transform .45s var(--spring), background-color .2s}
 .acct-row:active{transform:scale(.98)}
 .acct-row > svg:first-child{width:20px;height:20px;color:var(--text-2);flex:0 0 auto}
