@@ -347,7 +347,7 @@ function hostColor(h) { let x = 0; for (let i = 0; i < h.length; i++) x = (x * 3
 /* 解析 SSE：正文 / 思考 / 服务端联网搜索 / 引用 / 用量 */
 async function streamAI(conv, m, o) {
   const res = await SB.fn('chat', { messages: buildMsgs(conv, m, o), mode: m.mode === 'deep' ? 'deep' : 'fast', search: !!m.search, model: m.model, stream: true }, { raw: true, signal: o.signal });
-  if (!res || typeof res.getReader !== 'function') throw new Error(SB.errMsg(res, '生成失败（' + ((res && res.status) || '网络') + '）'));
+  if (!res || !res.body || typeof res.body.getReader !== 'function') throw new Error(SB.errMsg(res, '服务暂时不可用（' + ((res && res.status) || '网络') + '）'));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = '';
   const line = l => {
