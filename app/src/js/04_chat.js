@@ -346,7 +346,7 @@ function buildMsgs(conv, m, o) {
 function hostColor(h) { let x = 0; for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) % 360; return 'hsl(' + x + ',62%,52%)'; }
 /* 解析 SSE：正文 / 思考 / 服务端联网搜索 / 引用 / 用量 */
 async function streamAI(conv, m, o) {
-  const res = await SB.fn('chat', { messages: buildMsgs(conv, m, o), mode: m.mode === 'deep' ? 'deep' : 'fast', search: !!m.search, model: m.model, stream: true }, { raw: true, signal: o.signal });
+  const res = await SB.fn('chat', { messages: buildMsgs(conv, m, o), mode: m.mode === 'deep' ? 'deep' : 'fast', search: !!o.search, model: m.model, stream: true }, { raw: true, signal: o.signal });
   if (!res || !res.body || typeof res.body.getReader !== 'function') throw new Error(SB.errMsg(res, '服务暂时不可用（' + ((res && res.status) || '网络') + '）'));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = '';
@@ -376,6 +376,7 @@ async function generate(conv, m, node) {
   node = node || renderAI(m);
   if (!node.isConnected) msgs.appendChild(node);
   stopSpeak();
+  const wantSearch = !!m.search;          /* 先记下要不要联网，生成过程中 m.search 会被清空重写 */
   m.text = ''; m.thinking = ''; m.stopped = false; m.model = m.model || state.model; m.thinkSec = 0; m.search = null; m.usage = null; m.thinkBlocks = [];
   const think = $('.think', node), row = $('.think-row', node), deep = m.mode === 'deep' && !!think;
   follow = true; stick();
@@ -417,6 +418,7 @@ async function generate(conv, m, node) {
   try {
     await streamAI(conv, m, {
       signal: ctl.signal,
+      search: wantSearch,
       onThink: onThink,
       onTool(calls) {
         (calls || []).forEach(c => {
