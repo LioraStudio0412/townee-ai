@@ -13,6 +13,18 @@ const uid = p => (p || 'id') + '_' + Date.now().toString(36) + '_' + (++_uid) + 
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/* 手机稳帧模式：触屏设备默认关掉毛玻璃、常驻动画等高开销效果（真机闪屏 / 掉帧的主因）。
+   网址加 ?fx=1 可强制全开，?lite=1 可强制精简。 */
+const LITE = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('fx') === '1') return false;
+    if (q.get('lite') === '1') return true;
+    return !!(window.matchMedia && matchMedia('(hover:none),(pointer:coarse)').matches);
+  } catch (e) { return false; }
+})();
+if (LITE) document.documentElement.classList.add('lite');
+
 const store = {
   get(k, d) { try { const v = localStorage.getItem('townee.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) {
@@ -210,11 +222,11 @@ void main(){
     cv.addEventListener('webglcontextrestored', () => { if (setup()) { app.classList.remove('no-gl'); ok = true; resize(); draw(); } });
     requestAnimationFrame(frame);
   }
-  /* 柔光本身是低频场：用 0.6 倍 CSS 分辨率渲染再放大，手机上也流畅 */
+  /* 柔光本身是低频场：用 0.6 倍 CSS 分辨率渲染再放大，手机上也流畅（精简模式再降一档） */
   function resize() {
     if (!ok) return;
     const r = $('#main').getBoundingClientRect();
-    const k = 0.6;
+    const k = LITE ? 0.45 : 0.6;
     const w = Math.max(2, Math.round(r.width * k)), h = Math.max(2, Math.round(r.height * k));
     if (cv.width !== w) cv.width = w;
     if (cv.height !== h) cv.height = h;
@@ -236,13 +248,18 @@ void main(){
   function toUpper(o) { set(.66, .3, .8, o); $('#app').classList.add('neon-up'); }
   function snapIdle() { measure(); cur.c = tgt.c = idle.c; cur.s = tgt.s = idle.s; cur.g = tgt.g = 1; vel.c = vel.s = vel.g = 0; }
   function theme(t) { const d = t === 'dark'; alpha = d ? 1 : .80; soft = d ? .06 : .14; }
+  let idleDrawn = false;
   function frame(now) {
     const dt = Math.min(.033, (now - last) / 1000 || .016); last = now; phase += dt;
     for (const k in cur) { const a = stiff * (tgt[k] - cur[k]) - damp * vel[k]; vel[k] += a * dt; cur[k] += vel[k] * dt; }
     /* 静止流动时降到约 30fps，省电；升降过渡期间保持满帧 */
     const settled = Math.abs(tgt.c - cur.c) < .002 && Math.abs(tgt.s - cur.s) < .002 && Math.abs(tgt.g - cur.g) < .01 &&
       Math.abs(vel.c) < .02 && Math.abs(vel.s) < .02;
-    if (ok && !paused && (!settled || now - lastDraw >= 30)) { lastDraw = now; draw(); }
+    if (ok && !paused) {
+      if (!settled) { lastDraw = now; idleDrawn = false; draw(); }
+      else if (LITE) { if (!idleDrawn) { idleDrawn = true; draw(); } }   /* 精简模式：静止后只留一帧，不常驻重绘 */
+      else if (now - lastDraw >= 30) { lastDraw = now; draw(); }
+    }
     requestAnimationFrame(frame);
   }
   function draw() {

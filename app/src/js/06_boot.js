@@ -85,13 +85,6 @@ function bind() {
       }, 0);
       return;
     }
-    if (e.target.closest('[data-me="plan"]')) {
-      store.set('plan', mePlan() === 'pro' ? 'free' : 'pro'); syncMeUser(); renderMe();
-      UI.toast(mePlan() === 'pro' ? '已切换到 Pro 版（演示）' : '已切换到 Free 版（演示）', { icon: 'sparkle' });
-      return;
-    }
-    const pass = e.target.closest('#pass');
-    if (pass) { passFlipped = !passFlipped; pass.classList.toggle('flipped', passFlipped); haptic(10); return; }
     const row = e.target.closest('[data-me]'); if (!row) return;
     const act = row.dataset.me;
     if (act === 'avatar') openAva();
@@ -103,7 +96,6 @@ function bind() {
     else if (act === 'login') { closeMe(); Splash.openLogin(); }
     else if (act === 'logout') { Auth.logout(); closeMe(); UI.toast('已退出登录', { icon: 'logout' }); Splash.openLogin(); }
   });
-  $('#meScroll').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'pass') { e.preventDefault(); passFlipped = !passFlipped; e.target.classList.toggle('flipped', passFlipped); } });
   on('#aboutBack', 'click', closeAbout);
   $('#about').addEventListener('click', e => {
     const d = e.target.closest('[data-doc]'); if (d) { openDoc(d.dataset.doc); return; }
@@ -247,7 +239,8 @@ function bindSwipe() {
   let ov = 300, w = 1;
   /* 拖动中直接写 transform：只动合成层，不触发整棵树的样式重算；宽度在起手时量一次，避免每次 move 都强制布局 */
   const setP = p => {
-    const t = 'translateX(' + ((ov + 6) * p).toFixed(2) + 'px) scale(' + (1 - .1 * p).toFixed(4) + ')';
+    /* 精简模式：只平移不缩放（缩放 + 圆角裁切会让整屏每帧重新光栅化，正是右滑掉帧的来源） */
+    const t = LITE ? 'translateX(' + ((ov + 6) * p).toFixed(2) + 'px)' : 'translateX(' + ((ov + 6) * p).toFixed(2) + 'px) scale(' + (1 - .1 * p).toFixed(4) + ')';
     main.style.transform = t; sh.style.transform = t;
     sb.style.transform = 'translateX(' + (-104 * (1 - p)).toFixed(2) + '%)';
   };
@@ -321,7 +314,7 @@ function boot() {
   App.setMode(state.mode, true);
   App.setSearch(state.search, true);
   App.setTitle();
-  bind(); bindSwipe(); bindMeSwipe(); bindPassTilt(); bindDocDrag(); bindMsgEvents(); syncMeUser(); UI.bindSheetDrag(); UI.bindSheetDrag('#usage', UI.closeUsage); UI.bindSheetDrag('#srcs', UI.closeSources); UI.bindSheetDrag('#exp', closeExport);
+  bind(); bindSwipe(); bindMeSwipe(); bindDocDrag(); bindMsgEvents(); syncMeUser(); UI.bindSheetDrag(); UI.bindSheetDrag('#usage', UI.closeUsage); UI.bindSheetDrag('#srcs', UI.closeSources); UI.bindSheetDrag('#exp', closeExport);
   App.renderSidebar();
   App.syncSend();
   requestAnimationFrame(() => { Neon.measure(); Neon.snapIdle(); });

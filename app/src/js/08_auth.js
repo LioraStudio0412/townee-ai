@@ -845,7 +845,7 @@ const Splash = (() => {
     on('guestLogin', 'click', openLogin);
     /* 访客模式：可写操作统一拦下并提示登录（捕获阶段，先于原有监听） */
     const BLOCK = '#btnNew,#btnSbNew,#titleBtn,#composerBox,.hero-chips .chip,.sb-item .more,#btnClear,.pop-item[data-act="clear"],#segMode button,#segSpeed button,#swHaptic,.act,.ctx .pop-item,' +
-      '.me-row[data-me="export"],.me-row[data-me="clear"],.me-row[data-me="edit"],.me-row[data-me="avatar"],.me-row[data-me="plan"],.pass,.me-av,.me-edit,.pass-switch,#expDownload,#expCopy,#avaPickBtn,#avaResetBtn';
+      '.me-row[data-me="export"],.me-row[data-me="clear"],.me-row[data-me="edit"],.me-row[data-me="avatar"],.me-av,.me-edit,#expDownload,#expCopy,#avaPickBtn,#avaResetBtn';
     el('app').addEventListener('click', e => {
       if (!Auth.isGuest()) return;
       const t = e.target.closest(BLOCK); if (!t) return;
