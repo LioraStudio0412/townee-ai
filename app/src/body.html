@@ -1,0 +1,439 @@
+<body>
+<!-- AI 标识的流体融合滤镜 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="goo" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="0.8" result="b"/>
+    <feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -5.5"/>
+  </filter>
+</defs></svg>
+
+<div id="app" class="booting">
+  <!-- ===== 侧边栏 ===== -->
+  <aside id="sidebar" aria-label="侧边栏">
+    <div class="sb-head" style="--i:0">
+      <img class="sb-logo" src="__LOGO_COLOR__" alt="Townee">
+      <button class="sb-x" id="btnSbClose" aria-label="收起侧栏"><i data-icon="panelLeft"></i></button>
+    </div>
+    <button class="sb-new" id="btnSbNew" style="--i:1"><span class="plus"><i data-icon="plus"></i></span><span>新对话</span></button>
+    <div class="sb-search" style="--i:2"><i data-icon="search"></i><input id="sbSearch" placeholder="搜索对话" autocomplete="off"></div>
+    <div class="sb-list" id="sbList"></div>
+    <div class="sb-foot">
+      <button class="sb-row" id="btnTheme" style="--i:3"><i data-icon="sun" id="themeIcon"></i><span>外观</span><em id="themeLabel">浅色</em></button>
+      <button class="sb-row" id="btnSettings" style="--i:4"><i data-icon="sliders"></i><span>设置</span></button>
+      <button class="sb-user" id="btnUser" style="--i:5"><span class="avatar-me">漓</span><span class="n"><b>落漓</b><span>Townee Pro 会员</span></span><i data-icon="chevronRight"></i></button>
+    </div>
+  </aside>
+
+  <!-- ===== 主区域 ===== -->
+  <div id="mainShadow" aria-hidden="true"></div>
+  <main id="main">
+    <!-- 顶部静态柔光（对标 Gemini 的粉紫淡蓝底色） -->
+    <div id="ambient"></div>
+    <!-- 彩色霓虹（WebGL 整屏柔光）：idle 贴输入栏 → 发送随气泡上升 → 铺满上半屏 → 快速下沉 -->
+    <canvas id="neon"></canvas>
+    <div id="neonCss"></div>
+
+    <header id="topbar">
+      <button class="glass-btn" id="btnMenu" aria-label="菜单"><span class="burger"><i></i><i></i><i></i></span></button>
+      <button id="titleBtn" aria-label="选择模型"><span class="ds-ico"><img class="ds-light" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ZYy4bTb2goO18fxl11KcNIZznQg" alt=""><img class="ds-dark" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Nm4pbNaZAodMJaxVNQPcaCJCngi" alt=""></span><span id="titleText">DeepSeek</span><i data-icon="chevronDown"></i></button>
+      <div class="tb-right">
+        <div class="glass-pill">
+          <button id="btnNew" aria-label="新对话"><i data-icon="newChat"></i></button>
+          <button id="btnMore" aria-label="更多"><i data-icon="more"></i></button>
+        </div>
+      </div>
+    </header>
+
+    <section id="chat">
+      <!-- ===== 首页 Hero ===== -->
+      <div id="hero">
+        <i class="hero-wave" id="spWave"></i>
+        <div class="hero-lock"><img class="hero-logo" style="--i:0" src="__LOGO_COLOR__" alt="Townee"></div>
+        <h1 class="hero-title" style="--i:1">今天想聊点什么？</h1>
+        <p class="hero-sub hi" style="--i:2">快速回答，或深度思考 · 随时切换</p>
+        <div class="hero-chips">
+          <button class="chip hi" style="--i:3;--c:#36929E" data-q="写一个带动画的登录页面，HTML 实时预览"><i data-icon="globe"></i><span>带动画的登录页</span></button>
+          <button class="chip hi" style="--i:4;--c:#703FA8" data-q="用 Python 写一个猜数字小游戏"><i data-icon="code"></i><span>Python 猜数字游戏</span></button>
+          <button class="chip hi" style="--i:5;--c:#E6A249" data-q="帮我做一份一周学习计划表"><i data-icon="table"></i><span>一周学习计划表</span></button>
+          <button class="chip hi" style="--i:6;--c:#D0438D" data-q="用最通俗的话解释什么是注意力机制" data-deep="1"><i data-icon="bulb"></i><span>解释注意力机制</span></button>
+        </div>
+      </div>
+      <div id="msgs"></div>
+    </section>
+
+    <!-- ===== 输入栏：单行白胶囊 ===== -->
+    <div id="composer">
+      <button id="scrollBtn" aria-label="回到底部"><i data-icon="chevronDown"></i></button>
+      <div id="guestBar" hidden><i data-icon="info"></i><span>访客模式 · 仅可浏览</span><button id="guestLogin">登录</button></div>
+      <div class="composer-box" id="composerBox">
+        <i class="sheen" id="composerSheen"></i>
+        <div id="attachRow"></div>
+        <textarea id="input" rows="1" placeholder="问问 Townee" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"></textarea>
+        <div class="composer-row">
+          <button class="mode-chip" id="modeChip" aria-label="切换快速 / 深度思考">
+            <span class="mc-ico"><span class="a"><i data-icon="zap"></i></span><span class="b"><i data-icon="bulb"></i></span></span>
+            <span class="mc-roll"><span class="a">快速</span><span class="b">深度</span></span>
+          </button>
+          <button class="mode-chip search-chip" id="searchChip" aria-label="联网搜索" aria-pressed="false">
+            <span class="sc-ico"><i data-icon="globe"></i></span><span>联网搜索</span>
+          </button>
+          <span class="cr-sp"></span>
+          <button id="btnPlus" aria-label="添加附件"><i data-icon="plus"></i></button>
+          <button id="btnSend" aria-label="发送"><span class="ico up"><i data-icon="arrowUp"></i></span><span class="ico stop"><i data-icon="stop"></i></span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sbCatch"></div>
+
+    <!-- 选择文本模式顶栏 -->
+    <div id="selBar">
+      <button class="pill ghost" id="selCancel">取消</button>
+      <div class="sb-t">选择文本<small id="selInfo">拖动调整选区</small></div>
+      <button class="pill pri" id="selCopy" disabled><i data-icon="copy"></i>复制</button>
+    </div>
+  </main>
+
+  <div id="popScrim"></div>
+  <div id="sheetScrim"></div>
+  <div id="usageScrim"></div>
+  <!-- 个人中心 -->
+  <section id="me" aria-label="个人中心" aria-hidden="true">
+    <header class="me-top">
+      <button class="glass-btn" id="meBack" aria-label="返回"><i data-icon="chevronLeft"></i></button>
+      <h2>个人中心</h2>
+      <span class="me-top-x"></span>
+    </header>
+    <div class="me-scroll" id="meScroll"></div>
+  </section>
+
+  <!-- 关于 -->
+  <section id="about" aria-label="关于" aria-hidden="true">
+    <header class="me-top">
+      <button class="glass-btn" id="aboutBack" aria-label="返回"><i data-icon="chevronLeft"></i></button>
+      <h2>关于</h2>
+      <span class="me-top-x"></span>
+    </header>
+    <div class="ab-scroll">
+      <div class="ab-hero">
+        <img class="ab-logo" src="__LOGO_COLOR__" alt="Townee">
+        <h3>TowneeAI</h3>
+        <p>TowneeAI，给你流畅的使用体验</p>
+        <button class="ab-ver" id="abUpdate"><span id="abVer">v1.3</span><i data-icon="refresh"></i><em>检查更新</em></button>
+      </div>
+      <div class="me-list">
+        <button class="me-row" data-doc="terms"><i data-icon="textSelect"></i><span>用户协议</span></button>
+        <button class="me-row" data-doc="privacy"><i data-icon="shield"></i><span>隐私政策</span></button>
+        <button class="me-row" data-doc="perms"><i data-icon="sliders"></i><span>权限使用说明</span></button>
+        <button class="me-row" data-doc="collect"><i data-icon="table"></i><span>个人信息收集清单</span></button>
+        <button class="me-row" data-doc="cancel"><i data-icon="user"></i><span>账号注销指引</span></button>
+        <button class="me-row" data-doc="faq"><i data-icon="bulb"></i><span>帮助中心 / 常见问题</span></button>
+      </div>
+      <div class="me-list">
+        <a class="me-row" href="mailto:hellolifeng@126.com?subject=TowneeAI%20%E6%84%8F%E8%A7%81%E5%8F%8D%E9%A6%88"><i data-icon="edit"></i><span>意见反馈</span><em>hellolifeng@126.com</em></a>
+        <div class="me-row"><i data-icon="sparkle"></i><span>开发者 / 运营主体</span><em>Liora Studio</em></div>
+      </div>
+      <div class="me-note">© 2026 Liora Studio · TowneeAI</div>
+    </div>
+  </section>
+
+  <!-- 账户中心（改密码 / 换绑邮箱 / 注销账号） -->
+  <div id="acctScrim"></div>
+  <div id="acct" class="sheet" role="dialog" aria-label="账户中心">
+    <div class="acct-in" id="acctCard">
+      <div class="sheet-grab"></div>
+      <div class="acct-head"><h3>账户中心</h3><button class="pill ghost" id="acctClose">完成</button></div>
+      <div id="acctBody"></div>
+    </div>
+  </div>
+
+  <!-- 文档（协议 / 说明） -->
+  <div id="docScrim"></div>
+  <div id="doc" class="sheet" role="dialog" aria-label="文档">
+    <div class="sheet-grab"></div>
+    <div class="doc-head"><h3 id="docTitle"></h3><button class="pill ghost" id="docClose">完成</button></div>
+    <div class="doc-body" id="docBody"></div>
+  </div>
+
+  <!-- 更换头像 -->
+  <div id="avaScrim"></div>
+  <div id="ava" class="sheet" role="dialog" aria-label="更换头像">
+    <div class="sheet-grab"></div>
+    <h3>更换头像</h3>
+    <button class="sheet-row" id="avaPickBtn"><i data-icon="image"></i><span>从相册选择图片</span></button>
+    <button class="sheet-row" id="avaResetBtn"><i data-icon="trash"></i><span>恢复默认头像</span></button>
+    <input type="file" id="avaPick" accept="image/*" hidden>
+  </div>
+
+  <div id="srcScrim"></div>
+  <div id="expScrim"></div>
+
+  <!-- 导出聊天记录 -->
+  <div id="exp" class="sheet" role="dialog" aria-label="导出聊天记录">
+    <div class="sheet-grab"></div>
+    <h3>导出聊天记录</h3>
+    <div class="exp-label">范围</div>
+    <div class="seg3" id="expScope"><button data-v="cur" class="on">当前对话</button><button data-v="all">全部对话</button></div>
+    <div class="exp-label">格式</div>
+    <div class="seg3" id="expFmt"><button data-v="md" class="on">Markdown</button><button data-v="json">JSON</button><button data-v="txt">纯文本</button></div>
+    <div class="exp-info" id="expInfo"></div>
+    <pre class="exp-pre" id="expPre"></pre>
+    <div class="exp-btns"><button class="pill pri" id="expDownload">下载文件</button><button class="pill ghost" id="expCopy">复制内容</button></div>
+  </div>
+
+  <!-- 参考来源面板 -->
+  <div id="srcs" class="sheet" role="dialog" aria-label="参考来源">
+    <div class="sheet-grab"></div>
+    <h3>参考来源</h3>
+    <div id="srcList"></div>
+    <div class="us-note">演示数据 · 接入 DeepSeek 联网搜索后显示真实网页</div>
+  </div>
+
+  <!-- 用量面板（本轮消耗 / tokens / 上下文） -->
+  <div id="usage" class="sheet usage" role="dialog" aria-label="本轮用量">
+    <div class="sheet-grab"></div>
+    <div class="us-head">
+      <div class="us-title"><i data-icon="coins"></i><span>本轮消耗额度</span><em class="us-free">估算</em></div>
+      <div class="us-total"><b id="usTotal">0.000000</b> 元</div>
+    </div>
+    <div class="us-sub" id="usSub">按「空闲时段」价格计算</div>
+    <div class="us-card">
+      <div class="us-group">
+        <div class="us-g"><b>输入</b><small>缓存未命中</small></div>
+        <div class="us-rows">
+          <div class="us-row"><span>单价</span><b id="usInPrice"></b></div>
+          <div class="us-row us-row2"><span>缓存命中</span><b id="usHitPrice"></b></div>
+          <div class="us-row"><span>用量</span><b id="usInTok"></b></div>
+          <div class="us-row"><span>金额</span><b id="usInCost"></b></div>
+        </div>
+      </div>
+      <div class="us-group">
+        <div class="us-g"><b>输出</b></div>
+        <div class="us-rows">
+          <div class="us-row"><span>单价</span><b id="usOutPrice"></b></div>
+          <div class="us-row"><span>用量</span><b id="usOutTok"></b></div>
+          <div class="us-row"><span>金额</span><b id="usOutCost"></b></div>
+        </div>
+      </div>
+    </div>
+    <div class="us-extra" id="usSearch" hidden>联网搜索：服务端搜索本身不计费，搜索结果计入输入 tokens</div>
+    <div class="us-ctx">
+      <svg class="us-ring" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" id="usRing" cx="18" cy="18" r="15"/></svg>
+      <div><div id="usCtx">截至本轮，对话长度已用 0%</div><small id="usCtxSub"></small></div>
+    </div>
+    <div class="us-note">高峰时段：工作日 9:00–12:00、14:00–18:00（北京时间），其余为空闲时段<br>演示数据 · 按本地字数估算 token，接入模型后以实际计费为准</div>
+  </div>
+
+  <!-- 模型选择卡片 -->
+  <div id="popModel" class="pop pop-card" role="menu">
+    <div class="pop-title">选择模型</div>
+    <button class="model on" data-model="pro" style="--i:0;--cg:linear-gradient(135deg,#4D6BFE,#703FA8)"><span class="mi"><span class="ds-ico"><img class="ds-light" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ZYy4bTb2goO18fxl11KcNIZznQg" alt=""><img class="ds-dark" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Nm4pbNaZAodMJaxVNQPcaCJCngi" alt=""></span></span><span class="mt"><b>DeepSeek V4 Pro</b><span>推理与长文本更强，适合复杂任务</span><em>输入 4.5 · 输出 13.5 元 / 百万 tokens</em></span><i class="ck" data-icon="check"></i></button>
+    <button class="model" data-model="flash" style="--i:1;--cg:linear-gradient(135deg,#38C1E2,#36929E)"><span class="mi"><span class="ds-ico"><img class="ds-light" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ZYy4bTb2goO18fxl11KcNIZznQg" alt=""><img class="ds-dark" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Nm4pbNaZAodMJaxVNQPcaCJCngi" alt=""></span></span><span class="mt"><b>DeepSeek V4.1-Flash</b><span>响应更快、性价比更高，支持图片</span><em>输入 1 · 输出 4 元 / 百万 tokens</em></span><i class="ck" data-icon="check"></i></button>
+    <div class="pop-foot">两个模型都支持快速回答与深度思考<br>以上为空闲时段价格，高峰时段为其 2 倍</div>
+  </div>
+
+  <!-- 顶栏「更多」卡片 -->
+  <div id="popMore" class="pop" role="menu">
+    <button class="pop-item" data-act="theme" style="--i:0"><i data-icon="sun"></i><span>切换外观</span><em id="moreTheme">浅色</em></button>
+    <button class="pop-item" data-act="settings" style="--i:1"><i data-icon="sliders"></i><span>设置</span></button>
+    <div class="pop-sep" style="--i:2"></div>
+    <button class="pop-item danger" data-act="clear" style="--i:3"><i data-icon="trash"></i><span>清空当前对话</span></button>
+  </div>
+
+  <!-- 附件菜单卡片 -->
+  <div id="popAttach" class="pop att-menu" role="menu">
+    <button class="pop-item" data-pick="camera" style="--i:0"><i data-icon="camera"></i><span>拍照</span></button>
+    <button class="pop-item" data-pick="album" style="--i:1"><i data-icon="image"></i><span>相册</span></button>
+    <button class="pop-item" data-pick="file" style="--i:2"><i data-icon="folder"></i><span>文件</span></button>
+  </div>
+
+  <!-- 长按上下文菜单 -->
+  <div id="ctx" class="pop ctx" role="menu"></div>
+
+  <!-- 设置面板 -->
+  <div id="sheet" class="sheet" role="dialog" aria-label="设置">
+    <div class="sheet-grab"></div>
+    <h3>设置</h3>
+    <div class="sheet-row"><i data-icon="sun"></i><span>外观<small>切换浅色 / 深色</small></span>
+      <div class="seg3" id="segTheme"><button data-v="light" class="on">浅色</button><button data-v="dark">深色</button></div></div>
+    <div class="sheet-row"><i data-icon="zap"></i><span>默认模式<small>新对话的初始回答方式</small></span>
+      <div class="seg3" id="segMode"><button data-v="fast" class="on">快速</button><button data-v="deep">深度思考</button></div></div>
+    <div class="sheet-row"><i data-icon="sparkle"></i><span>输出速度<small>流式吐字快慢</small></span>
+      <div class="seg3" id="segSpeed"><button data-v="slow">慢</button><button data-v="normal" class="on">标准</button><button data-v="fast">快</button></div></div>
+    <div class="sheet-row"><i data-icon="volume"></i><span>触感反馈<small>长按与发送时轻微震动</small></span><button class="switch on" id="swHaptic" aria-label="触感反馈"></button></div>
+    <div class="sheet-row"><i data-icon="trash"></i><span>清空当前对话<small>删除本对话中的全部消息</small></span><button class="pill ghost" id="btnClear">清空</button></div>
+    <div class="sheet-ver">Townee · DeepSeek V4 · v1.3</div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="viewer"><img alt="预览图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><button id="viewerClose" aria-label="关闭"><i data-icon="x"></i></button></div>
+<!-- ===== 启动动画 / 登录（四角星旋转放大 → 色彩绽放对接主界面霓虹 → 引出字标 → 问候 → 登录） ===== -->
+<section id="splash" aria-label="启动">
+  <div class="sp-bg" id="spBg"></div>
+  <div class="sp-bloom" id="spBloom"></div>
+  <div class="sp-star" id="spStar"><div class="sp-shk" id="spShk"><span class="sp-glow" id="spGlow"></span><span class="sp-star-in" id="spStarIn"></span></div></div>
+  <img class="sp-word" id="spWord" src="__LOGO_COLOR__" alt="Townee">
+  <div class="sp-ui" id="spUi">
+    <p class="sp-hello" id="spHello"></p>
+    <div class="sp-actions" id="spActions">
+      <button class="sp-btn" id="spLogin" type="button"><i class="sp-shine"></i><span>登录 / 注册</span></button>
+      <button class="sp-link" id="spSkip" type="button">暂不登录</button>
+    </div>
+    <div class="sp-load" id="spLoad">
+      <div class="sp-bar"><i id="spBarFill"></i></div>
+      <div class="sp-load-row"><span id="spLoadTxt">正在连接云端…</span><b id="spLoadPct">0%</b></div>
+    </div>
+  </div>
+  <i class="sp-safe" id="spSafe" aria-hidden="true"></i>
+  <!-- 登录 / 注册：每一步一页，整屏铺开 -->
+  <div class="sp-auth" id="spAuth" aria-hidden="true">
+    <div class="sp-auth-bg"></div>
+    <header class="sp-auth-top">
+      <button class="sp-auth-back" id="spAuthBack" type="button" aria-label="返回"><i data-icon="chevronLeft"></i></button>
+      <div class="sp-auth-dots" id="spAuthDots" data-n="2"><i></i><i></i><i></i></div>
+      <span class="sp-auth-x"></span>
+    </header>
+    <div class="sp-auth-stage" id="spAuthStage">
+      <!-- 第 1 页：邮箱 -->
+      <section class="sp-page on" data-page="email">
+        <div class="sp-page-in">
+          <h2 class="sp-h">先输入你的邮箱</h2>
+          <p class="sp-p">我们会用它来登录，或者创建新账号</p>
+          <label class="sp-in" id="spEmailBox">
+            <input id="spEmail" type="email" inputmode="email" autocomplete="email" placeholder=" " spellcheck="false" enterkeyhint="next">
+            <span class="sp-in-l">邮箱地址</span>
+          </label>
+          <p class="sp-err" id="spErrEmail"></p>
+          <div class="sp-agree" id="spAgree">
+            <button class="sp-ck" id="spCk" type="button" role="checkbox" aria-checked="false" aria-label="同意用户协议和隐私政策"><i data-icon="check"></i></button>
+            <span>我已阅读并同意<button class="sp-doc" type="button" data-doc="terms">《用户协议》</button>和<button class="sp-doc" type="button" data-doc="privacy">《隐私政策》</button></span>
+          </div>
+          <button class="sp-cta" id="spGoEmail" type="button"><span>继续</span></button>
+          <button class="sp-alt" id="spSkip2" type="button">暂不登录，先逛逛</button>
+        </div>
+      </section>
+      <!-- 第 2 页：验证（密码 / 验证码） -->
+      <section class="sp-page" data-page="verify" inert>
+        <div class="sp-page-in">
+          <h2 class="sp-h" id="spVTitle">欢迎回来</h2>
+          <p class="sp-p"><span id="spVPre">登录 </span><span class="sp-chip" id="spChip"></span></p>
+          <div class="sp-vw" id="spVWrap" data-v="pwd">
+            <label class="sp-in" id="spPwdRow">
+              <input id="spPwd" type="password" autocomplete="current-password" placeholder=" " enterkeyhint="go">
+              <span class="sp-in-l">密码</span>
+              <button class="sp-eye" id="spEye" type="button" aria-label="显示密码"><i data-icon="eye"></i></button>
+            </label>
+            <div class="sp-otp" id="spOtp">
+              <input id="spCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6 位验证码">
+              <div class="sp-otp-b"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+          <p class="sp-err" id="spErrVerify"></p>
+          <button class="sp-cta" id="spGoVerify" type="button"><span id="spGoVerifyTxt">登录</span></button>
+          <button class="sp-alt" id="spVAlt" type="button" data-act="code">忘记密码？改用验证码登录</button>
+        </div>
+      </section>
+      <!-- 第 3 页：资料（仅注册） -->
+      <section class="sp-page" data-page="profile" inert>
+        <div class="sp-page-in">
+          <h2 class="sp-h">给自己起个名字</h2>
+          <p class="sp-p">再设一个登录密码，下次就不用收验证码了</p>
+          <button class="sp-av" id="spAv" type="button" aria-label="选择头像">
+            <span class="avatar-me" id="spAvIn"><i data-icon="user"></i></span>
+            <span class="cam"><i data-icon="camera"></i></span>
+          </button>
+          <label class="sp-in" id="spNameBox">
+            <input id="spName" type="text" maxlength="16" autocomplete="nickname" placeholder=" " spellcheck="false" enterkeyhint="next">
+            <span class="sp-in-l">你的 ID</span>
+          </label>
+          <label class="sp-in" id="spPwdSetRow">
+            <input id="spPwdSet" type="password" maxlength="32" autocomplete="new-password" placeholder=" " spellcheck="false" enterkeyhint="go">
+            <span class="sp-in-l">设置登录密码</span>
+            <button class="sp-eye" id="spPwdSetEye" type="button" aria-label="显示密码"><i data-icon="eye"></i></button>
+          </label>
+          <p class="sp-err" id="spErrProfile"></p>
+          <button class="sp-cta" id="spGoProfile" type="button"><span>完成注册</span></button>
+        </div>
+      </section>
+    </div>
+    <!-- 整屏场景：注册成功 → 欢迎使用 → 功能指引 ／ 登录成功 → 欢迎回来 -->
+    <div class="sp-scene" id="spScene" aria-hidden="true">
+      <div class="sc sc-ok" id="scOk" data-scene="ok" inert>
+        <div class="sp-fw" id="spFw"></div>
+        <div class="sc-av">
+          <span class="sc-glow"></span>
+          <svg viewBox="0 0 160 160" aria-hidden="true">
+            <defs><linearGradient id="spOkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38C1E2"/><stop offset=".34" stop-color="#703FA8"/><stop offset=".66" stop-color="#D0438D"/><stop offset="1" stop-color="#E6A249"/></linearGradient></defs>
+            <circle class="r" cx="80" cy="80" r="52" pathLength="1" fill="none" stroke="url(#spOkG)" stroke-width="3.6" stroke-linecap="round"/>
+            <circle class="p" cx="80" cy="80" r="52" fill="none" stroke="url(#spOkG)" stroke-width="1.6"/>
+          </svg>
+          <span class="avatar-me" id="scAv"></span>
+          <span class="sc-badge"><i data-icon="check"></i></span>
+        </div>
+        <h2 class="sc-t" id="scT"></h2>
+        <p class="sc-s" id="scS"></p>
+      </div>
+      <div class="sc sc-guide" id="scGuide" data-scene="guide" inert>
+        <div class="gd-top">
+          <div class="gd-bars" id="gdBars"><i></i><i></i><i></i></div>
+          <button class="gd-skip" id="gdSkip" type="button">跳过</button>
+        </div>
+        <div class="gd-track" id="gdTrack">
+          <article class="gd-card" data-i="0">
+            <div class="gd-in">
+              <div class="gd-art gd-think">
+                <div class="th-q"><span>为什么天空是蓝色的？</span></div>
+                <div class="th-a">
+                  <div class="th-head"><i data-icon="sparkle"></i><span>深度思考中</span><b><i></i><i></i><i></i></b></div>
+                  <div class="th-lines"><i style="--w:88%;--i:0"></i><i style="--w:62%;--i:1"></i><i style="--w:74%;--i:2"></i></div>
+                </div>
+              </div>
+              <h3>深度思考</h3>
+              <p>难题交给它慢慢想，思考链全程可见。</p>
+            </div>
+          </article>
+          <article class="gd-card" data-i="1">
+            <div class="gd-in">
+              <div class="gd-art gd-web">
+                <div class="wb-globe">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.5 2.6 3.8 5.5 3.8 8.6s-1.3 6-3.8 8.6c-2.5-2.6-3.8-5.5-3.8-8.6s1.3-6 3.8-8.6z"/></svg>
+                  <span class="wb-orbit"><i></i></span>
+                  <span class="wb-orbit o2"><i></i></span>
+                </div>
+                <div class="wb-src"><i data-icon="globe"></i><span>已引用 3 个来源</span></div>
+              </div>
+              <h3>实时联网</h3>
+              <p>需要最新信息时自动联网，回答附带来源。</p>
+            </div>
+          </article>
+          <article class="gd-card" data-i="2">
+            <div class="gd-in">
+              <div class="gd-art gd-cost">
+                <div class="cs-bars"><i style="--h:34%;--i:0"></i><i style="--h:52%;--i:1"></i><i style="--h:42%;--i:2"></i><i style="--h:78%;--i:3"></i><i style="--h:58%;--i:4"></i></div>
+                <div class="cs-row"><b id="csYen">¥0.000</b><span>· 1.2k tokens</span></div>
+              </div>
+              <h3>用量透明</h3>
+              <p>每条消息花多少 token、多少钱，一目了然。</p>
+            </div>
+          </article>
+        </div>
+        <button class="sp-cta gd-cta" id="gdNext" type="button"><span id="gdNextTxt">下一步</span></button>
+      </div>
+      <div class="sc sc-back" id="scBack" data-scene="back" inert>
+        <span class="avatar-me" id="bkAv"></span>
+        <h2 class="sc-t" id="bkT"></h2>
+        <div class="bk-steps" id="bkSteps">
+          <div class="bk-step"><i></i><span>连接云端</span></div>
+          <div class="bk-step"><i></i><span>同步对话记录</span></div>
+          <div class="bk-step"><i></i><span>初始化应用</span></div>
+        </div>
+        <div class="sp-bar bk-bar"><i id="bkFill"></i></div>
+      </div>
+    </div>
+    <input type="file" id="spAvPick" accept="image/*" hidden>
+  </div>
+</section>
+</div>
+
+<input type="file" id="filePick" accept="image/*" multiple hidden>
+

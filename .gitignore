@@ -1,0 +1,8 @@
+# 构建产物（由 GitHub Actions 生成）
+app/dist/
+
+# 依赖与临时文件
+node_modules/
+backend/supabase/.temp/
+.DS_Store
+*.log
