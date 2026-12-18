@@ -21,19 +21,11 @@ const Auth = (() => {
 
   /* 启动时恢复登录态：刷新页面不掉登录 */
   /* ---------- GitHub 授权登录 ---------- */
-  const ghIdentity = () => { const u = SB.user(); if (!u || !Array.isArray(u.identities)) return null; for (const i of u.identities) if (i && i.provider === 'github') return i; return null; };
-  const mailIdentity = () => { const u = SB.user(); if (!u || !Array.isArray(u.identities)) return null; for (const i of u.identities) if (i && i.provider === 'email') return i; return null; };
-  /* GitHub 账号 = 先有 GitHub 身份；邮箱账号后绑 GitHub（或 GitHub 邮箱撞上已有邮箱账号）仍按邮箱账号处理 */
-  const isGitHub = () => {
-    const g = ghIdentity(); if (!g) return false;
-    const m = mailIdentity(); if (!m) return true;
-    const gt = Date.parse(g.created_at || ''), mt = Date.parse(m.created_at || '');
-    return !!(gt && mt && gt <= mt);
-  };
-  const gh = () => {
-    const i = ghIdentity(), d = (i && i.identity_data) || {}, login = String(d.user_name || d.preferred_username || '');
-    return { login: login, id: String(d.id || (i && i.identity_id) || ''), avatar: String(d.avatar_url || ''), url: String(d.html_url || (login ? 'https://github.com/' + login : '')) };
-  };
+  const ghMeta = () => { const u = SB.user(), m = u && u.user_metadata; return m && m.github_id ? m : null; };
+  const isGitHub = () => !!ghMeta();
+  const gh = () => { const m = ghMeta() || {}, login = String(m.login || ''); return { login: login, id: String(m.github_id || ''), avatar: String(m.gh_avatar || ''), url: login ? 'https://github.com/' + login : '' }; };
+  /* 占位邮箱（服务端签发登录凭证用）不算已绑定邮箱 */
+  const mail = () => { const u = SB.user(), em = String((u && u.email) || ''); return /^gh-\d+@github\.townee\.local$/i.test(em) ? '' : em; };
   /* GitHub 新用户收尾：只写昵称和头像，不设密码 */
   async function finishGitHubRegister(name, avatar) {
     const u = SB.user(); if (!u) return { ok: false, err: '登录状态已失效，请重新授权' };
@@ -49,8 +41,8 @@ const Auth = (() => {
   function restore() {
     if (!SB.restore()) return false;
     const u = SB.user();
-    set({ status: 'in', email: u.email || '', at: Date.parse(u.created_at || '') || Date.now(), method: isGitHub() ? 'github' : 'session' });
-    if (!store.get('meName', '')) store.set('meName', (u.user_metadata && u.user_metadata.name) || String(u.email || '').split('@')[0]);
+    set({ status: 'in', email: mail(), at: Date.parse(u.created_at || '') || Date.now(), method: isGitHub() ? 'github' : 'session' });
+    if (!store.get('meName', '')) store.set('meName', (u.user_metadata && u.user_metadata.name) || (isGitHub() ? gh().login : '') || String(u.email || '').split('@')[0]);
     return true;
   }
   /* 登录页分流：邮箱是否已注册、是否已设密码（服务端查，客户端不存账号表） */
@@ -120,7 +112,7 @@ const Auth = (() => {
     const em = norm(newEmail), u = SB.user();
     if (!validEmail(em)) return { ok: false, err: '请输入正确的邮箱地址' };
     if (!u) return { ok: false, err: '登录状态已失效' };
-    if (em === norm(u.email)) return { ok: false, err: '新邮箱与当前邮箱相同' };
+    if (em === norm(mail())) return { ok: false, err: '新邮箱与当前邮箱相同' };
     const d = await SB.updateUser({ email: em });
     if (d.ok) return { ok: true };
     const raw = String((d.data && (d.data.error_description || d.data.msg || d.data.message)) || '');
@@ -149,7 +141,7 @@ const Auth = (() => {
     clearLocal();
     await p;
   }
-  return { get, set, status, isIn, isGuest, validEmail, hasPwd, restore, check, sendCode, loginPwd, loginCode, finishRegister, finishGitHubRegister, setPassword, changePwd, sendMailCode, changeMail, destroy, guest, logout, isGitHub, gh };
+  return { get, set, status, isIn, isGuest, validEmail, hasPwd, restore, check, sendCode, loginPwd, loginCode, finishRegister, finishGitHubRegister, setPassword, changePwd, sendMailCode, changeMail, destroy, guest, logout, isGitHub, gh, mail };
 })();
 
 /* 访客模式：可写操作统一拦下并提示登录 */
@@ -849,7 +841,7 @@ const Splash = (() => {
   function bind() {
     const on = (id, ev, fn) => { const n = el(id); if (n) n.addEventListener(ev, fn); };
     on('spLogin', 'click', openAuth);
-    on('spGh', 'click', () => { haptic(8); location.href = SB.oauthUrl('github', 'read:user'); });
+    on('spGh', 'click', () => { haptic(8); location.href = SB.ghStart(); });
     on('spSkip', 'click', () => reveal('guest'));
     on('spSkip2', 'click', () => reveal('guest'));
     on('spAuthBack', 'click', back);
@@ -930,7 +922,7 @@ const Acct = (() => {
         pane.innerHTML =
           '<div class="acct-mail"><i data-icon="github"></i><div><b>@' + esc(g.login || 'GitHub') + '</b><span>GitHub ID · 授权登录</span></div></div>' +
           '<div class="acct-gh"><div><b id="acRepos">…</b><span>公开仓库</span></div><div><b>' + fmt(u.at) + '</b><span>注册于</span></div></div>' +
-          '<button class="acct-row" data-acct="mail"><i data-icon="mail"></i><span>' + (u.email ? '换绑邮箱' : '绑定邮箱') + '</span><em>' + esc(u.email || '未绑定') + '</em><i data-icon="chevronRight"></i></button>' +
+          '<button class="acct-row" data-acct="mail"><i data-icon="mail"></i><span>' + (Auth.mail() ? '换绑邮箱' : '绑定邮箱') + '</span><em>' + esc(Auth.mail() || '未绑定') + '</em><i data-icon="chevronRight"></i></button>' +
           '<button class="acct-row danger" data-acct="kill"><i data-icon="trash"></i><span>注销账号</span><em>永久删除，不可恢复</em><i data-icon="chevronRight"></i></button>' +
           '<p class="acct-note">GitHub 授权登录的账号不用设密码；绑定邮箱后，可以用邮箱验证码或 GitHub 登录（邮箱不能和已经注册的账号冲突）。公开仓库数来自 GitHub 公开接口。</p>';
       } else {
@@ -950,7 +942,7 @@ const Acct = (() => {
         '<p class="sp-err" id="acErr"></p>' +
         '<div class="acct-btns"><button class="ghost" data-acct="back">返回</button><button class="pri" data-acct="pwdSave">保存</button></div>';
     } else if (view === 'mail') {
-      const bind = ghUser && !u.email;
+      const bind = ghUser && !Auth.mail();
       pane.innerHTML =
         '<h4>' + (bind ? '绑定邮箱' : '换绑邮箱') + '</h4>' +
         '<label class="sp-field"><i data-icon="mail"></i><input id="acMail" type="email" inputmode="email" placeholder="' + (bind ? '要绑定的邮箱地址' : '新邮箱地址') + '" spellcheck="false"></label>' +
@@ -1071,7 +1063,7 @@ const Acct = (() => {
     codeTimer = setInterval(() => { n--; if (n <= 0) { clearInterval(codeTimer); b.disabled = false; b.textContent = '获取验证码'; } else b.textContent = n + ' 秒后重发'; }, 1000);
   }
   async function saveMail() {
-    const bind = Auth.isGitHub() && !Auth.get().email;
+    const bind = Auth.isGitHub() && !Auth.mail();
     err('处理中…');
     const r = await Auth.changeMail(el('acMail').value, el('acCode').value);
     if (!r.ok) { err(r.err); return; }

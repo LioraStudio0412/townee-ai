@@ -107,13 +107,12 @@ const SB = (() => {
 
   /* ---------- GitHub 一键登录（OAuth 隐式流：授权完带着令牌跳回本页） ---------- */
   const oauthHash = () => { try { return new URLSearchParams((location.hash || '').replace(/^#/, '')); } catch (e) { return new URLSearchParams(''); } };
-  const hasOAuth = () => { const q = oauthHash(); return q.has('access_token') || q.has('error') || q.has('error_description'); };
-  const oauthUrl = (provider, scopes) => BASE + '/auth/v1/authorize?provider=' + encodeURIComponent(provider) +
-    '&redirect_to=' + encodeURIComponent(location.origin + location.pathname) + (scopes ? '&scopes=' + encodeURIComponent(scopes) : '');
+  const hasOAuth = () => { const q = oauthHash(); return q.has('access_token') || q.has('error') || q.has('error_description') || q.has('gh_error'); };
+  const ghStart = () => BASE + '/functions/v1/gh-auth/start';
   async function adoptOAuth() {
-    const q = oauthHash(), at = q.get('access_token'), err = q.get('error_description') || q.get('error');
+    const q = oauthHash(), at = q.get('access_token'), ghErr = q.get('gh_error'), err = ghErr || q.get('error_description') || q.get('error');
     const clean = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
-    if (!at) { clean(); return err ? { ok: false, err: /access_denied/i.test(err) ? '已取消 GitHub 授权' : 'GitHub 授权没有完成，请再试一次' } : null; }
+    if (!at) { clean(); return err ? { ok: false, err: ghErr || (/access_denied/i.test(err) ? '已取消 GitHub 授权' : 'GitHub 授权没有完成，请再试一次') } : null; }
     let u = null;
     try { const r = await fetch(BASE + '/auth/v1/user', { headers: { apikey: KEY, Authorization: 'Bearer ' + at } }); u = await r.json(); } catch (e) { u = null; }
     clean();
@@ -125,7 +124,7 @@ const SB = (() => {
   }
 
   return {
-    ready, restore, user, uid, errMsg, token, call, hasOAuth, oauthUrl, adoptOAuth,
+    ready, restore, user, uid, errMsg, token, call, hasOAuth, ghStart, adoptOAuth,
     /* 邮箱验证码（登录 / 注册）；create=true 时邮箱没注册过会自动建号 */
     signInWithOtp: (email, create) => call('/auth/v1/otp', { noAuth: true, body: { email: email, create_user: !!create } }),
     /* 找回密码验证码 */
@@ -195,7 +194,7 @@ const Cloud = (() => {
     needsProfile = !p || (!p.avatar && !p.has_pwd);
     if (p) {
       store.set('meName', p.name || ''); store.set('meAvatar', p.avatar || '');
-      if (p.email) store.set('meEmail', p.email);
+      if (p.email && !/^gh-\d+@github\.townee\.local$/i.test(p.email)) store.set('meEmail', p.email);
       store.set('hasPwd', !!p.has_pwd);
     }
     const pref = set.ok && set.data && set.data[0] && set.data[0].data;
