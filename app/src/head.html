@@ -363,6 +363,11 @@ html[data-theme="dark"] .cite{color:#C7A2FF}
 .md tr:last-child td{border-bottom:0}
 .md tbody tr:nth-child(even){background:rgba(128,134,150,.045)}
 @media (max-width:560px){.md th,.md td{padding:9px 10px;font-size:13.5px}.md th,.md td{white-space:normal}.md td:first-child{white-space:nowrap}.md table{min-width:0}}
+/* 数学公式（KaTeX）：块级公式太长时横向滑动，不撑破正文 */
+.md .katex{font-size:1.1em}
+.md .katex-display{margin:.45em 0;padding:.1em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.md .katex-display>.katex{margin:.1em 0;text-align:left}
+.md .math-raw{white-space:pre-wrap}
 .ck-box{display:inline-block;width:15px;height:15px;border-radius:5px;border:1.6px solid var(--line-2);margin-right:7px;vertical-align:-2px;position:relative}
 .ck-box.on{background:var(--b5);border-color:var(--b5)}
 .ck-box.on::after{content:'';position:absolute;left:3.6px;top:.6px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}

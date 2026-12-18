@@ -4,6 +4,69 @@
    支持：标题 / 加粗 / 斜体 / 删除线 / 行内代码 / 链接 / 列表（嵌套、任务项）
         引用 / 分割线 / 表格 / 代码块（Python 可运行）/ HTML 实时预览
    ============================================================ */
+/* ============================================================
+   数学公式：KaTeX 按需懒加载
+   - 只有回答里真的出现公式才去加载，普通对话零额外开销
+   - 优先用随站点一起发布的 vendor/katex/（同目录，壳里也能带），失败再退到 CDN
+   ============================================================ */
+const MathX = (() => {
+  const VER = '0.19.1';
+  const SRC = [
+    'vendor/katex/',
+    'https://registry.npmmirror.com/katex/' + VER + '/files/dist/',
+    'https://cdn.jsdelivr.net/npm/katex@' + VER + '/dist/'
+  ];
+  const cache = new Map();
+  let state = 0, waiting = [];           /* 0 未加载 · 1 加载中 · 2 就绪 */
+
+  function ready() {
+    if (state === 2) return;
+    state = 2;
+    const list = waiting; waiting = [];
+    list.forEach(f => { try { f(); } catch (e) { /* 单个回调失败不影响其它 */ } });
+  }
+  function attempt(i) {
+    if (state === 2 || i >= SRC.length) return;
+    let base;
+    try { base = new URL(SRC[i], document.baseURI).href; } catch (e) { return attempt(i + 1); }
+    let cssOk = false, jsOk = false;
+    const check = () => { if (cssOk && jsOk) ready(); };
+    const timer = setTimeout(() => { if (state !== 2) attempt(i + 1); }, 12000);   /* 慢得离谱就并行试下一个源 */
+    const stop = () => clearTimeout(timer);
+    const next = () => { stop(); if (state !== 2) attempt(i + 1); };
+    const link = document.createElement('link');
+    link.rel = 'stylesheet'; link.href = base + 'katex.min.css';
+    link.onload = () => { cssOk = true; stop(); check(); };
+    link.onerror = next;
+    const js = document.createElement('script');
+    js.src = base + 'katex.min.js';
+    js.onload = () => { if (window.katex && window.katex.renderToString) { jsOk = true; stop(); check(); } else next(); };
+    js.onerror = next;
+    document.head.appendChild(link); document.head.appendChild(js);
+  }
+  /* cb：就绪后回调（已就绪则立即执行） */
+  function onReady(cb) {
+    if (state === 2) { if (cb) cb(); return; }
+    if (cb) waiting.push(cb);
+    if (state === 0) { state = 1; attempt(0); }
+  }
+  /* 渲染一段 TeX；KaTeX 还没到就先给源码，就绪后由调用方重绘 */
+  function tex(src, display) {
+    if (state !== 2) { onReady(); return '<span class="math-raw">' + esc(src) + '</span>'; }
+    const key = (display ? 'D' : 'I') + src;
+    let html = cache.get(key);
+    if (html === undefined) {
+      try {
+        html = window.katex.renderToString(src, { displayMode: !!display, throwOnError: false, strict: false, trust: false, output: 'html' });
+      } catch (e) { html = '<span class="math-raw">' + esc(src) + '</span>'; }
+      if (cache.size > 600) cache.clear();
+      cache.set(key, html);
+    }
+    return html;
+  }
+  return { tex, onReady };
+})();
+
 const MD = (() => {
   const LANG = { python: 'Python', py: 'Python', html: 'HTML', htm: 'HTML', js: 'JavaScript', javascript: 'JavaScript', ts: 'TypeScript', json: 'JSON', bash: 'Bash', sh: 'Shell', css: 'CSS', sql: 'SQL' };
   const safeUrl = u => /^(https?:|mailto:|#)/i.test(u) ? u : '#';
@@ -103,7 +166,44 @@ const MD = (() => {
     return [html, i];
   }
 
+  /* ---------- 数学公式：先摘出来占位，Markdown 走完再换回排版 ----------
+     支持 $$…$$ / \[…\]（块级）与 \(…\) / $…$（行内）；代码块、行内代码里不认公式；
+     流式输出时公式还没闭合就保持源码原样，闭合的那一刻再排版 */
+  const TOK = i => '\uE000' + i + '\uE001';
+  const MATH_RE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`+[^`\n]*`+|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^\n$`]+?\$/g;
+  function protect(src, slots) {
+    return src.replace(MATH_RE, (m, off, whole) => {
+      if (m[0] === '`') return m;                                   /* 代码原样保留 */
+      let body, disp = false;
+      if (m.startsWith('$$')) { body = m.slice(2, -2); disp = true; }
+      else if (m.startsWith('\\[')) { body = m.slice(2, -2); disp = true; }
+      else if (m.startsWith('\\(')) { body = m.slice(2, -2); }
+      else {                                                         /* 行内 $…$：别把价格、变量名之类误判成公式 */
+        const prev = off > 0 ? whole[off - 1] : '';
+        const next = whole[off + m.length] || '';
+        if (/[\w$\\]/.test(prev) || /\d/.test(next)) return m;
+        body = m.slice(1, -1);
+        if (/^\s|\s$/.test(body)) return m;
+      }
+      if (!body.trim()) return m;
+      slots.push({ tex: body.trim(), disp });
+      return TOK(slots.length - 1);
+    });
+  }
+  function restore(html, slots) {
+    if (!slots.length) return html;
+    const put = i => { const s = slots[i]; return s ? MathX.tex(s.tex, s.disp) : ''; };
+    /* 独占一段的块级公式去掉 <p> 外壳，避免两层外边距叠在一起 */
+    return html.replace(/<p>[ \t]*\uE000(\d+)\uE001[ \t]*<\/p>/g, (m, i) => slots[i] && slots[i].disp ? put(+i) : m)
+      .replace(/\uE000(\d+)\uE001/g, (m, i) => put(+i));
+  }
+
   function render(src, opts) {
+    const slots = [];
+    return restore(renderInner(protect(String(src), slots), opts), slots);
+  }
+
+  function renderInner(src, opts) {
     const final = !!(opts && opts.final);
     const lines = String(src).replace(/\r\n?/g, '\n').split('\n');
     let html = '', i = 0;
@@ -133,7 +233,7 @@ const MD = (() => {
       if (/^\s*>\s?/.test(line)) {
         const buf = [];
         while (i < lines.length && /^\s*>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
-        html += '<blockquote>' + render(buf.join('\n'), opts) + '</blockquote>'; continue;
+        html += '<blockquote>' + renderInner(buf.join('\n'), opts) + '</blockquote>'; continue;
       }
       if (isList(line)) { const r = parseList(lines, i); html += r[0]; i = r[1]; continue; }
       const buf = [];

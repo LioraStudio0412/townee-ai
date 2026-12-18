@@ -8,6 +8,7 @@
 import base64
 import json
 import os
+import shutil
 
 from pathlib import Path
 
@@ -54,6 +55,10 @@ def main() -> None:
         raise SystemExit('还有没替换的占位符：' + ', '.join(left))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html, encoding='utf-8')
+    # 第三方资源（KaTeX 公式渲染，按需懒加载）原样拷到 dist/vendor/，随站点一起发布
+    vendor = ROOT / 'vendor'
+    if vendor.is_dir():
+        shutil.copytree(vendor, OUT.parent / 'vendor', dirs_exist_ok=True)
     print(f'built {OUT} {len(html.encode())} bytes, version {ver}')
 
 

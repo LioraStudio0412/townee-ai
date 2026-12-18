@@ -53,10 +53,19 @@ function renderAI(m) {
 }
 function paintAI(node, m, final) {
   const md = $('.md', node);
-  const html = MD.render(m.text || '', { final: final });
+  md.__src = m.text || '';
+  const html = MD.render(md.__src, { final: final });
   if (md.__html !== html) { md.innerHTML = html; md.__html = html; }
   md.classList.toggle('streaming', !final);
 }
+/* KaTeX 到位后，把已经显示过的回答重绘一遍（加载期间公式先以源码占位） */
+MathX.onReady(() => {
+  $$('.md').forEach(md => {
+    if (md.__src === undefined) return;
+    const html = MD.render(md.__src, { final: !md.classList.contains('streaming') });
+    if (md.__html !== html) { md.innerHTML = html; md.__html = html; }
+  });
+});
 /* 还原一条已完成的历史消息 */
 function restoreAI(n, m) {
   paintAI(n, m, true); n.classList.add('done');
