@@ -75,9 +75,10 @@ const SB = (() => {
     return parse(r);
   }
 
-  /* 服务端返回的英文错误 → 中文提示 */
+  /* 服务端返回的英文错误 → 中文提示（服务端文案在 d.data 里，包装层只有 ok/status） */
   function errMsg(d, fallback) {
-    const raw = d && (d.error_description || d.msg || d.message || (d.error && d.error.message) || d.error);
+    const b = d && d.data && typeof d.data === 'object' ? d.data : (d || {});
+    const raw = b.error_description || b.msg || b.message || (b.error && b.error.message) || b.error;
     const s = String(raw || '');
     if (/Invalid login credentials/i.test(s)) return '邮箱或密码不正确';
     if (/Email not confirmed/i.test(s)) return '这个邮箱还没有完成验证';
@@ -89,6 +90,8 @@ const SB = (() => {
     if (/weak|easy to guess/i.test(s)) return '密码太简单，换一个试试';
     if (/invalid.*email|unable to validate email/i.test(s)) return '请输入正确的邮箱地址';
     if (d && d.net) return '网络连接失败，请检查网络后重试';
+    if (d && d.status === 429) return '操作太频繁，请稍后再试';
+    if (d && d.status === 500) return '服务器开小差了，请稍后再试';
     return s && s.length < 100 ? s : (fallback || '操作失败，请稍后再试');
   }
 

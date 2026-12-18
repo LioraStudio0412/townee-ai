@@ -16,6 +16,7 @@ patch = {
     'smtp_admin_email': env['SMTP_USER'],
     'smtp_sender_name': 'Townee AI',
     'smtp_max_frequency': 60,
+    'rate_limit_email_sent': 30,   # 自定义 SMTP 的常规额度；默认 2 封/小时会很快用完
     'mailer_otp_length': 6,
     'mailer_otp_exp': 900,
 }
