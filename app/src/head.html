@@ -1144,6 +1144,11 @@ html.lite #hero.hide{filter:none}
 html.lite .msg,html.lite .me-profile,html.lite .pass,html.lite .me-in,html.lite .hero-logo,html.lite .hero-title{animation-name:liteIn}
 html.lite .msg{animation:none}
 html.lite #splash.done{display:none}
+/* 主区域不再做圆角裁切：clip-path 罩在滚动容器上，每滚一帧都要重新光栅化 */
+html.lite #main{clip-path:none;transition:transform .6s var(--spring-soft), left .42s var(--spring-soft)}
+/* 常驻循环动画（背景位移类）无法走合成层，会一直重绘；精简模式全部停掉 */
+html.lite .avatar-me,html.lite .sb-new .plus,html.lite .hero-title,html.lite .think-row .tl,html.lite .think.thinking .lbl{animation:none}
+html.lite #hero.enter .hero-logo,html.lite #hero.enter .hero-title{animation:liteIn .9s var(--ease-out) both}
 @keyframes liteIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 </style>
 </head>
