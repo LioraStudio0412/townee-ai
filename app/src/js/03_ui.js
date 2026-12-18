@@ -6,7 +6,8 @@ const UI = (() => {
   let curPop = null, toastTimer = null;
   const popScrim = () => $('#popScrim');
 
-  /* 弹出卡片：scale + 位移 + 模糊 的弹性入场，原点跟随触发点 */
+  /* 弹出卡片：scale + 位移 的弹性入场，原点跟随触发点 */
+  let settleTimer = 0;
   function openPop(el, o) {
     o = o || {};
     if (curPop && curPop !== el) closePop(true);
@@ -27,13 +28,15 @@ const UI = (() => {
     el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
     el.style.setProperty('--ox', ox.toFixed(1) + '%'); el.style.setProperty('--oy', oy + '%');
     el.classList.add('open');
+    el.classList.remove('settled');
+    clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (curPop === el) el.classList.add('settled'); }, 340);   /* 落定后再开背景模糊 */
     popScrim().classList.add('show');
     curPop = el;
     if (o.onOpen) o.onOpen();
   }
   function closePop(silent) {
     if (!curPop) return;
-    curPop.classList.remove('open');
+    curPop.classList.remove('open', 'settled');
     popScrim().classList.remove('show');
     if (curPop.id === 'popAttach') $('#btnPlus').classList.remove('open');
     if (curPop.id === 'popModel') $('#titleBtn').classList.remove('open');
@@ -221,7 +224,7 @@ const App = (() => {
     }
   }
   /* 侧栏动画期间：只给少数几个元素打标记（不用祖先类，避免整棵子树重算样式与重绘） */
-  const FX_SEL = '.hero-logo,.hero-title,.composer-box,.glass-btn,.glass-pill,#scrollBtn,.chip,.think-row,.md.streaming,.think-text.streaming,.html-live';
+  const FX_SEL = '.hero-logo,.hero-title,.hero-sub,.composer-box,.glass-btn,.glass-pill,#scrollBtn,.chip,.avatar-me,.think-row,.md.streaming,.think-text.streaming,.html-live';
   function sbFx(on) {
     const a = app(), sd = $('#sidebar');
     if (on) { $$(FX_SEL, a).forEach(n => n.classList.add('sp-pause')); sd.classList.add('sp-noblur'); }
@@ -237,7 +240,7 @@ const App = (() => {
     sbFx(true); Neon.pause(true); Neon.redraw();
     clearTimeout(sbTimer);
     sbTimer = setTimeout(() => { sbFx(false); Neon.pause(false); }, 700);
-    haptic(6);
+    setTimeout(() => haptic(6), 0);            /* 震动放到动画第一帧之后，别抢开场那一帧 */
   }
   let sbSig = '';
   function renderSidebar() {

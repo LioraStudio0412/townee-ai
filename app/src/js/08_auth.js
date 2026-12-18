@@ -210,6 +210,7 @@ const Splash = (() => {
   function play() {
     const sp = el('splash'), star = el('spStar'), shk = el('spShk'), inn = el('spStarIn'), bloom = el('spBloom'), bg = el('spBg'), word = el('spWord'), app = el('app');
     mode = Auth.isIn() ? 'in' : 'out'; quick = false; busy = false; phase = 'intro';
+    const back = !!window.__oauthBack && mode === 'in'; window.__oauthBack = false;
     clearTimers(); stopAnims(); clearInterval(codeTimer); clearTimeout(guideTimer);
     sp.classList.remove('done', 'quick'); sp.style.pointerEvents = ''; sp.scrollTop = 0; sp.scrollLeft = 0;
     app.classList.add('booting', 'sp-on'); app.classList.remove('unfold-wait', 'no-anim', 'guest');
@@ -228,6 +229,21 @@ const Splash = (() => {
     requestAnimationFrame(() => Neon.set(.46, .58, 1.55, { stiff: 30, damp: 12 }));
     /* 星在 37% 高度处展开，字标也落在同一位置；字标落定后先留一口气，再出问候，最后才是按钮 */
     const T_STAR = 4300, T_BLOOM = 3250, T_WORD = 4250, T_HELLO = 5950, T_ACT = 6950, dyW = -VH() * .13;
+    /* GitHub 授权跳回：不再从四角星重播一遍（看起来像授权失败、网页重载了），直接亮出字标进入加载，并提示授权成功 */
+    if (back) {
+      anim(bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 460, easing: 'ease-out', fill: 'forwards' }));
+      pos = anim(word.animate([
+        { transform: pose(0, 0, .05, .6), opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1)' },
+        { transform: pose(0, dyW * .7, 1.03, 1.03), opacity: 1, offset: .6, easing: 'cubic-bezier(.3,0,.3,1)' },
+        { transform: pose(0, dyW, 1, 1), opacity: 1 }
+      ], { duration: 640, fill: 'forwards' }));
+      later(() => {
+        el('spHello').classList.add('in'); el('spLoad').classList.add('in');
+        runLoad(() => { if (Auth.isGitHub() && Cloud.needsProfile) openGhProfile(); else reveal('in'); }, 'GitHub 授权成功，正在进入…');
+      }, 380);
+      UI.toast('GitHub 授权成功', { icon: 'check' });
+      return;
+    }
     /* 四角星：入场 → 逐渐旋转放大 → 蓄力微收 → 绽放成一片色彩（整体比原来小一档） */
     anim(star.animate([
       { transform: 'translate(0px,0px) scale(.17)', opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1)' },
@@ -279,9 +295,9 @@ const Splash = (() => {
   }
 
   /* ---------- 已登录用户：进度条（云端同步 / 获取新版本 / 初始化） ---------- */
-  function runLoad(done) {
+  function runLoad(done, firstText) {
     const fill = el('spBarFill'), txt = el('spLoadTxt'), pct = el('spLoadPct');
-    const ST = [[0, .22, '正在连接云端…'], [.22, .56, '同步对话记录…'], [.56, .82, '正在获取新版本…'], [.82, 1, '初始化应用…']];
+    const ST = [[0, .22, firstText || '正在连接云端…'], [.22, .56, '同步对话记录…'], [.56, .82, '正在获取新版本…'], [.82, 1, '初始化应用…']];
     const T = 1700, t0 = performance.now();
     const p = Cloud.load().catch(() => false);     /* 进度条跑的同时拉云端数据，跑完再放行 */
     let lastPct = -1, lastSt = -1;
@@ -371,13 +387,14 @@ const Splash = (() => {
     resetAuth();
     aFlow = 'gh';
     el('spName').value = g.login || ''; el('spNameBox').classList.add('filled');
-    regAvatar = g.avatar || ''; el('spAvIn').innerHTML = regAvatar ? '<img src="' + regAvatar + '" alt="">' : icon('user');
+    regAvatar = g.avatar || ''; el('spAvIn').setAttribute('data-fb', icon('user'));
+    el('spAvIn').innerHTML = regAvatar ? '<img src="' + SB.av(regAvatar) + '" alt="" data-av>' : icon('user');
     setProfileMode('gh');
     const bk = el('spAuthBack'), dt = el('spAuthDots'); if (bk) bk.style.display = 'none'; if (dt) dt.style.display = 'none';
     const pg = el('spAuthStage').querySelector('[data-page="profile"]');
     pg.classList.remove('on');                         /* 让这一页也走一遍入场 */
     showPage('profile', 0, 430);
-    const w = el('spWord'); if (w) { w.style.opacity = '1'; w.style.transform = pose(0, headDy(), .6, .6); }
+    wordHead(880);                                   /* 字标上升到顶部（入场动画还占着 transform，直接写样式不生效） */
     Neon.set(.46, .58, 1.02, { stiff: 16, damp: 11 });
     if (!matchMedia('(pointer: coarse)').matches) focusLater('spName', 620);
   }
@@ -694,9 +711,19 @@ const Splash = (() => {
   function finishAuth() { clearTimeout(guideTimer); store.set('onboarded', true); Promise.resolve(cloudReady).then(() => { applyCloud(); reveal('in'); }); }
   /* 登录成功：欢迎回来 + 三步加载清单（连接云端 / 同步对话 / 初始化），跑完再把字标交给主界面 */
   function welcomeBack() {
-    const nm = (store.get('meName', '') || '').trim(), av = store.get('meAvatar', '');
-    cloudReady = Cloud.load().catch(() => false);
-    el('bkAv').innerHTML = av ? '<img src="' + av + '" alt="">' : esc(nm.charAt(0) || 'T');
+    const nm = (store.get('meName', '') || '').trim();
+    /* 头像：本地缓存 → GitHub 授权头像 → 云端资料到了再补画一次；都拿不到才退回昵称首字 */
+    const paintAv = () => {
+      const n2 = (store.get('meName', '') || '').trim();
+      const av = store.get('meAvatar', '') || (Auth.isGitHub() ? Auth.gh().avatar : '');
+      const box = el('bkAv'); box.setAttribute('data-fb', esc(n2.charAt(0) || 'T'));
+      box.innerHTML = av ? '<img src="' + SB.av(av) + '" alt="" data-av>' : esc(n2.charAt(0) || 'T');
+    };
+    cloudReady = Cloud.load().catch(() => false).then(r => {
+      if (scene === 'back') { paintAv(); const b = el('bkT').querySelector('.sp-brand'); if (b) b.textContent = (store.get('meName', '') || '').trim() || '朋友'; }
+      return r;
+    });
+    paintAv();
     el('bkT').innerHTML = '<span>欢迎回来，</span><span class="sp-brand">' + esc(nm || '朋友') + '</span>';
     const steps = $$('#bkSteps .bk-step'), fill = el('bkFill');
     steps.forEach(s => { s.classList.remove('on', 'done'); });

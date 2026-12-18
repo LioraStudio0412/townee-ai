@@ -28,7 +28,7 @@ function renderUser(m) {
 function thinkHTML() {
   /* 深度思考：思考圆点就在思考框内、「正在思考中」的左侧 */
   return '<div class="think open thinking"><button class="think-head"><span class="think-orb">' + avatarSVG() + '</span><span class="lbl">正在思考中…</span><span class="think-time"></span>' + icon('chevronDown') + '</button>' +
-    '<div class="think-body"><div class="think-inner"><div class="think-text streaming"></div></div></div></div>';
+    '<div class="think-body"><div class="think-inner"><div class="think-text streaming wait"></div></div></div></div>';
 }
 /* AI 消息：左侧只有一个小圆点标识 + 正文，无气泡、无名称、无模式标签 */
 function renderAI(m) {
@@ -70,7 +70,7 @@ function restoreAI(n, m) {
         inner.innerHTML = '';
         m.thinkBlocks.forEach(b => {
           if (b.q) { const st = stepEl(b); st.classList.add('static'); inner.appendChild(st); }
-          else { const tt = document.createElement('div'); tt.className = 'think-text'; tt.textContent = b.t; inner.appendChild(tt); }
+          else { const tt = document.createElement('div'); tt.className = 'think-text'; tt.textContent = String(b.t || '').replace(/^\s+/, ''); inner.appendChild(tt); }
         });
       } else if (searched) {
         /* 旧格式：文字段落与联网搜索步骤交替排列 */
@@ -332,6 +332,32 @@ async function streamText(full, onUpdate, o) {
   }
   return n >= len;
 }
+/* ---------- 流式逐字显现 ----------
+   模型输出再快，也按人眼跟得上的速度一个字一个字放出来：每秒 70 字起步，积压多时最多加速到 150 字/秒，绝不整段瞬现；
+   重绘按 46ms 节流（每帧都重排整篇 Markdown 会把手机拖垮）。advance 收字、paint 画到界面上、gate 为真时先按住不放 */
+const CPS_MIN = 70, CPS_MAX = 150, PAINT_GAP = 46;
+const revealCps = (backlog, cap) => Math.max(CPS_MIN, Math.min(cap || CPS_MAX, CPS_MIN + backlog / 9));
+function makeReveal(advance, paint, gateFn, capFn) {
+  let pend = '', raf = 0, last = 0, lastPaint = 0, wait = null, done = false, dirty = false;
+  const queue = () => { if (raf || done) return; if (!last) last = performance.now(); raf = requestAnimationFrame(tick); };
+  function tick(now) {
+    raf = 0; if (done) return;
+    now = now || performance.now();
+    const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now;
+    if (pend && (!gateFn || gateFn())) {
+      const n = Math.min(pend.length, Math.max(1, Math.round(revealCps(pend.length, capFn ? capFn() : 0) * dt)));
+      advance(pend.slice(0, n)); pend = pend.slice(n); dirty = true;
+    }
+    if (dirty && (now - lastPaint >= PAINT_GAP || !pend)) { lastPaint = now; dirty = false; paint(); }
+    if (pend) queue(); else if (wait) { const f = wait; wait = null; f(); }
+  }
+  return {
+    push: t => { pend += t; queue(); },
+    flush: () => { if (pend) { advance(pend); pend = ''; } if (raf) { cancelAnimationFrame(raf); raf = 0; } if (dirty) { dirty = false; paint(); } if (wait) { const f = wait; wait = null; f(); } },
+    idle: () => new Promise(res => { if (!pend) res(); else { wait = res; queue(); } }),
+    stop: () => { done = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  };
+}
 /* ---------- 真实模型流式输出（服务端代理 DeepSeek，密钥不在前端） ---------- */
 const SYSTEM_PROMPT = '你是 Townee AI，一个简洁、友好、擅长写代码与整理信息的 AI 助手。回答用 Markdown 排版，代码块标注语言；不确定的地方直接说不确定。';
 /* 组装上下文：最近 20 条；图片只带最近 3 条用户消息（更早的只留文字，省流量） */
@@ -392,42 +418,42 @@ async function generate(conv, m, node) {
   const inner = deep ? $('.think-inner', think) : null, st = row ? $('.st', row) : null;
   let thinkTimer = 0, seg = null, segText = '', gotText = false, gate = null, thinkDone = false, rowOut = false;
 
-  const closeSeg = () => { if (seg) { seg.classList.remove('streaming'); blocks.push({ t: segText }); seg = null; segText = ''; } };
+  /* 思考链、正文各一条逐字队列：思考框收尾（gate）期间正文先按住，收完再接着放 */
+  let hurry = false;      /* 思考收尾时提速放完，别让正文久等 */
+  const thinkRev = makeReveal(c => { segText += c; }, () => { if (seg) { seg.classList.remove('wait'); seg.textContent = segText; } followThink(); stick(); }, null, () => hurry ? 320 : 0);
+  const textRev = makeReveal(c => { m.text += c; }, () => { paintAI(node, m, false); stick(); }, () => !gate);
+  const closeSeg = () => { if (!seg) return; thinkRev.flush(); seg.classList.remove('streaming', 'wait'); blocks.push({ t: segText }); seg = null; segText = ''; };
   /* 思考框内部跟随：内容变长时自动滚到最新一行；用户手动上滑看前面内容时让出滚动，滑回底部后恢复 */
-  let thinkFollow = true, lastThinkAuto = 0, thinkQ = false, textQ = false, lastPaint = 0, streamDone = false;
+  let thinkFollow = true, lastThinkAuto = 0;
   const followThink = () => { if (inner && thinkFollow) lastThinkAuto = inner.scrollTop = inner.scrollHeight; };
   if (inner) {
     inner.addEventListener('scroll', () => { if (Math.abs(inner.scrollTop - lastThinkAuto) > 2) thinkFollow = inner.scrollHeight - inner.scrollTop - inner.clientHeight < 40; }, { passive: true });
     inner.addEventListener('touchmove', () => { thinkFollow = false; }, { passive: true });
   }
-  /* 按帧节流：每来一个 token 就整段重排重绘会把手机拖垮；正文两次重绘至少隔 40ms */
-  const flushThink = () => { thinkQ = false; if (streamDone) return; if (seg) seg.textContent = segText; followThink(); stick(); };
-  /* 流式逐字显现：模型输出再快，正文也按帧匀速放出（约半秒放完），不会「啪」一下整段出现 */
-  let pendText = '', revealQ = false, revealWait = null;
-  const revealTick = () => {
-    revealQ = false;
-    if (streamDone || gate) return;        /* 思考框收尾中：先不取字，收完再开始逐字放 */
-    if (pendText) {
-      const n = Math.min(pendText.length, Math.max(3, Math.ceil(pendText.length / 14)));
-      m.text += pendText.slice(0, n); pendText = pendText.slice(n);
-      if (!gate) { lastPaint = performance.now(); paintAI(node, m, false); stick(); }
-    }
-    if (pendText) queueReveal();
-    else if (revealWait) { const f = revealWait; revealWait = null; f(); }
-  };
-  const queueReveal = () => { if (revealQ || streamDone) return; revealQ = true; setTimeout(() => requestAnimationFrame(revealTick), Math.max(0, 40 - (performance.now() - lastPaint))); };
-  const flushReveal = () => { if (pendText) { m.text += pendText; pendText = ''; } if (revealWait) { const f = revealWait; revealWait = null; f(); } };
   const onThink = t => {
     m.thinking += t;
     if (!deep) return;
-    if (!seg) { seg = document.createElement('div'); seg.className = 'think-text streaming'; inner.appendChild(seg); }
-    segText += t;
-    if (!thinkQ) { thinkQ = true; requestAnimationFrame(flushThink); }
+    if (!seg) {
+      /* 第一段直接用思考框里预留的那一行（不然会多出一行空白）；开头空行也去掉 */
+      let first = inner.querySelector(':scope > .think-text.streaming');
+      if (first && first.textContent) first = null;        /* 只复用还没写过字的占位行 */
+      seg = first || document.createElement('div');
+      if (!first) { seg.className = 'think-text streaming'; inner.appendChild(seg); }
+      seg.classList.add('wait');
+      t = t.replace(/^\s+/, '');
+    }
+    if (!t) return;
+    thinkRev.push(t.replace(/\n{3,}/g, '\n\n'));
   };
   /* 思考结束：圆点原地减速停住、换成静态圆点，思考框收起 */
   const endThink = async () => {
     if (!deep || thinkDone) return;
-    thinkDone = true; clearInterval(thinkTimer); closeSeg();
+    thinkDone = true; clearInterval(thinkTimer);
+    /* 思考链还没逐字放完就先放完（最多再等 3 秒），不把剩下的一整段「啪」地倒出来 */
+    hurry = true;
+    await Promise.race([thinkRev.idle(), sleep(5000)]);
+    closeSeg();
+    const blank = inner && inner.querySelector(':scope > .think-text'); if (blank && !blank.textContent) blank.remove();
     const sec = Math.max(1, Math.round((performance.now() - t0) / 1000));
     m.thinkSec = sec;
     think.classList.remove('thinking');
@@ -481,30 +507,29 @@ async function generate(conv, m, node) {
         });
       },
       onText(t) {
-        pendText += t;
+        textRev.push(t);
         if (!gotText) {
           gotText = true;
-          if (deep) gate = endThink().then(() => { gate = null; lastPaint = performance.now(); queueReveal(); });
+          if (deep) gate = endThink().then(() => { gate = null; });
           else outRow();
         }
-        queueReveal();
       },
       onUsage(u) { m.usage = u; }
     });
   } catch (e) {
-    flushReveal();
+    textRev.flush();
     if (!state.abort) {
       const msg = String((e && e.message) || e) || '生成失败';
       UI.toast(msg, { icon: 'x' });
       if (!m.text) m.text = '生成失败：' + msg;
     }
   }
-  if (state.abort) flushReveal();        /* 手动停止：剩下的字直接放完，不再慢慢放 */
+  if (state.abort) textRev.flush();       /* 手动停止：剩下的字直接放完，不再慢慢放 */
   if (gate) { try { await gate; } catch (e) {} }
-  if (pendText) await new Promise(res => { revealWait = res; queueReveal(); });
+  await textRev.idle();
   await endThink();
   outRow();
-  streamDone = true;                      /* 收尾：停掉还在排队的节流重绘，交给最终渲染 */
+  textRev.stop(); thinkRev.stop();        /* 收尾：停掉还在排队的重绘，交给最终渲染 */
   if (steps.length || srcs.length) m.search = { steps: steps, sources: srcs };
   if (state.abort) m.stopped = true;
   finishGeneration(conv, m, node, t0);
@@ -561,17 +586,7 @@ async function continueGenerate(id) {
   Neon.toUpper({ stiff: 64, damp: 15 }); waveComposer('up');
   const t0 = performance.now(), ctl = new AbortController(); state.ctl = ctl;
   follow = true;
-  let cLast = 0, cDone = false, cPend = '', cQ = false, cWait = null;
-  const cTick = () => {
-    cQ = false; if (cDone) return;
-    if (cPend) {
-      const n = Math.min(cPend.length, Math.max(3, Math.ceil(cPend.length / 14)));
-      m.text += cPend.slice(0, n); cPend = cPend.slice(n);
-      cLast = performance.now(); paintAI(node, m, false); stick();
-    }
-    if (cPend) cQueue(); else if (cWait) { const f = cWait; cWait = null; f(); }
-  };
-  const cQueue = () => { if (cQ || cDone) return; cQ = true; setTimeout(() => requestAnimationFrame(cTick), Math.max(0, 40 - (performance.now() - cLast))); };
+  const cRev = makeReveal(c => { m.text += c; }, () => { paintAI(node, m, false); stick(); });
   try {
     await streamAI(c, m, {
       signal: ctl.signal,
@@ -579,15 +594,14 @@ async function continueGenerate(id) {
       extra: { role: 'user', content: '请接着上面的回答继续往下写，不要重复已经写过的内容。', images: [] },
       onThink() {}, onTool() {}, onCite() {},
       onUsage(u) { m.usage = u; },
-      onText(t) { cPend += t; cQueue(); }
+      onText(t) { cRev.push(t); }
     });
   } catch (e) {
-    if (cPend) { m.text += cPend; cPend = ''; }
+    cRev.flush();
     if (!state.abort) UI.toast(String((e && e.message) || e) || '生成失败', { icon: 'x' });
   }
-  if (state.abort) { if (cPend) { m.text += cPend; cPend = ''; } }
-  else if (cPend) await new Promise(res => { cWait = res; cQueue(); });
-  cDone = true;
+  if (state.abort) cRev.flush(); else await cRev.idle();
+  cRev.stop();
   finishGeneration(c, m, node, t0);
 }
 
@@ -797,12 +811,12 @@ function meId() { let id = store.get('meId', ''); if (!id) { id = Math.random().
 function meUser() { const name = (store.get('meName', '') || ME_DEFAULT.name).trim() || ME_DEFAULT.name; return { name: name, initial: name.charAt(0), plan: ME_DEFAULT.plan, id: meId() }; }
 function mePlan() { return 'free'; }   /* 套餐暂未接后端：统一 Free 版 */
 function meAvatar() { return store.get('meAvatar', '') || ''; }
-function avatarHTML() { const a = meAvatar(); return a ? '<img src="' + a + '" alt="">' : esc(meUser().initial); }
+function avatarHTML() { const a = meAvatar(); return a ? '<img src="' + SB.av(a) + '" alt="" data-av>' : esc(meUser().initial); }
 function syncMeUser() {
   const u = meUser(), b = $('.sb-user .n b'), a = $('.sb-user .avatar-me'), p = $('.sb-user .n span');
   const guest = !Auth.isIn();
   if (b) b.textContent = guest ? '未登录' : u.name;
-  if (a) a.innerHTML = guest ? icon('user') : avatarHTML();
+  if (a) { a.setAttribute('data-fb', guest ? icon('user') : esc(u.initial)); a.innerHTML = guest ? icon('user') : avatarHTML(); }
   if (p) p.textContent = guest ? '访客模式 · 点击登录' : 'Free 版';
 }
 function msgTok(m) {
@@ -842,7 +856,7 @@ function renderMe() {
   const max = Math.max(1, ...s.days.map(d => d.tok)), sum = Math.max(1, s.byModel.pro + s.byModel.flash), pPro = Math.round(s.byModel.pro / sum * 100);
   box.innerHTML =
     '<section class="me-card me-profile">' +
-      '<button class="me-av" data-me="avatar" aria-label="更换头像"><span class="avatar-me lg">' + avatarHTML() + '</span><span class="cam">' + icon('camera') + '</span></button>' +
+      '<button class="me-av" data-me="avatar" aria-label="更换头像"><span class="avatar-me lg" data-fb="' + esc(meUser().initial) + '">' + avatarHTML() + '</span><span class="cam">' + icon('camera') + '</span></button>' +
       '<div class="me-id"><b id="meName">' + esc(guest ? '未登录' : u.name) + '</b><span class="me-plan">' + (guest ? '访客模式' : 'Free 版') + '</span><em>' + (guest ? '登录后同步云端数据' : 'ID ' + u.id) + '</em></div>' +
       '<button class="me-edit" data-me="edit">编辑</button>' +
     '</section>' +
@@ -876,11 +890,13 @@ function renderMe() {
     '</section>' +
     '<div class="me-note">' + (guest ? '当前为访客模式，仅可浏览；登录后可同步云端数据' : '数据来自你的账号，已同步到云端') + '</div>';
 }
-function openMe() { renderMe(); const me = $('#me'); me.classList.add('open'); me.setAttribute('aria-hidden', 'false'); Neon.pause(true); haptic(8); }
+let meMoveTimer = 0;
+function meMoving(ms) { const me = $('#me'); me.classList.add('me-moving'); clearTimeout(meMoveTimer); meMoveTimer = setTimeout(() => me.classList.remove('me-moving'), ms || 680); }
+function openMe() { renderMe(); const me = $('#me'); me.classList.add('open'); me.setAttribute('aria-hidden', 'false'); meMoving(680); Neon.pause(true); setTimeout(() => haptic(8), 0); }
 function closeMe() {
   closeDoc(); closeAva();
   const me = $('#me'); if (!me.classList.contains('open')) return;
-  me.classList.remove('open', 'pushed'); me.setAttribute('aria-hidden', 'true'); Neon.pause(false); Neon.redraw(); haptic(6);
+  me.classList.remove('open', 'pushed'); me.setAttribute('aria-hidden', 'true'); meMoving(620); Neon.pause(false); Neon.redraw(); setTimeout(() => haptic(6), 0);
 }
 function renameMe() {
   const b = $('#meName'); if (!b || b.querySelector('input')) return;

@@ -109,6 +109,15 @@ const SB = (() => {
   const oauthHash = () => { try { return new URLSearchParams((location.hash || '').replace(/^#/, '')); } catch (e) { return new URLSearchParams(''); } };
   const hasOAuth = () => { const q = oauthHash(); return q.has('access_token') || q.has('error') || q.has('error_description') || q.has('gh_error'); };
   const ghStart = () => BASE + '/functions/v1/gh-auth/start';
+  /* GitHub 头像走自家边缘函数代理：手机上直连 avatars.githubusercontent.com 经常加载失败 */
+  const av = u => /^https:\/\/avatars\d*\.githubusercontent\.com\//.test(u || '') ? BASE + '/functions/v1/avatar?u=' + encodeURIComponent(u) : u;
+  /* 头像兜底：图片加载失败时退回昵称首字 / 默认图标，不留裂图 */
+  document.addEventListener('error', e => {
+    const t = e.target;
+    if (!t || t.tagName !== 'IMG' || !t.hasAttribute('data-av')) return;
+    const p = t.parentNode; if (!p) return;
+    const fb = p.getAttribute('data-fb') || ''; t.remove(); if (fb) p.innerHTML = fb;
+  }, true);
   async function adoptOAuth() {
     const q = oauthHash(), at = q.get('access_token'), ghErr = q.get('gh_error'), err = ghErr || q.get('error_description') || q.get('error');
     const clean = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
@@ -124,7 +133,7 @@ const SB = (() => {
   }
 
   return {
-    ready, restore, user, uid, errMsg, token, call, hasOAuth, ghStart, adoptOAuth,
+    ready, restore, user, uid, errMsg, token, call, hasOAuth, ghStart, adoptOAuth, av,
     /* 邮箱验证码（登录 / 注册）；create=true 时邮箱没注册过会自动建号 */
     signInWithOtp: (email, create) => call('/auth/v1/otp', { noAuth: true, body: { email: email, create_user: !!create } }),
     /* 找回密码验证码 */

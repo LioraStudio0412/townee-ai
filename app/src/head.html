@@ -88,22 +88,20 @@ i[data-icon]{display:inline-flex;align-items:center;justify-content:center;flex:
   filter:blur(56px);transition:opacity .6s, transform .9s var(--spring-soft), height .9s var(--spring-soft), visibility 0s .6s}
 #app.no-gl #neonCss{opacity:.55;visibility:visible;transition:opacity .6s, transform .9s var(--spring-soft), height .9s var(--spring-soft), visibility 0s}
 #app.no-gl.neon-up #neonCss{transform:translateY(-250%);height:70%;opacity:.4}
-/* 主区域常驻独立合成层：右滑时不再临时提升（省掉一次整屏重绘）；圆角用 clip-path（合成器裁切，不重绘内容），投影交给 #mainShadow */
+/* 主区域常驻独立合成层：右滑时不再临时提升（省掉一次整屏重绘）
+   侧栏开合只动 transform（合成器）；圆角用 border-radius + overflow:clip（合成器圆角裁切），投影直接挂在主区域上——
+   原来单独一整屏的 #mainShadow 合成层、clip-path 过渡（每帧重绘整屏）都去掉了，这两样是真机掉帧的主因 */
 #main{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;overflow:hidden;overflow:clip;background:var(--bg);
-  transform-origin:0 50%;clip-path:inset(0 round 0px);
-  transition:transform .6s var(--spring-soft), left .42s var(--spring-soft), clip-path .3s ease}
+  transform-origin:0 50%;transition:transform .6s var(--spring-soft)}
 /* 只有非停靠（手机 / 窄窗）才常驻合成层：桌面停靠态主区域不走 transform，保持原有文字渲染 */
 #app:not(.docked) #main{will-change:transform}
-#mainShadow{position:absolute;inset:0;z-index:9;border-radius:30px;box-shadow:0 30px 90px rgba(0,0,0,.28);pointer-events:none;will-change:transform;
-  transform-origin:0 50%;transition:transform .6s var(--spring-soft)}
-#app.docked #mainShadow,#app.booting #mainShadow{display:none}
-#app.sb-open:not(.docked) #main{transform:translateX(calc(var(--sb-ov) + 6px)) scale(.9);clip-path:inset(0 round 30px);
-  transition:transform .6s var(--spring-soft), left .42s var(--spring-soft)}
-#app.sb-open:not(.docked) #mainShadow{transform:translateX(calc(var(--sb-ov) + 6px)) scale(.9)}
+#mainShadow{display:none}
+#app.sb-open:not(.docked) #main{transform:translateX(calc(var(--sb-ov) + 6px)) scale(.9);border-radius:30px;
+  box-shadow:0 30px 90px rgba(0,0,0,.28);transition:transform .6s var(--spring-soft)}
 /* 右滑呼出侧栏：主区域与侧栏跟随手指，松手后由弹簧接管 */
-#app.sb-drag #main{clip-path:inset(0 round 30px);transition:none}
-#app.sb-drag #mainShadow{transition:none}
+#app.sb-drag #main{border-radius:30px;box-shadow:0 30px 90px rgba(0,0,0,.28);transition:none}
 #app.sb-drag #sidebar{transition:none}
+#sidebar.sp-noblur .sb-list{-webkit-mask-image:none;mask-image:none}
 /* 侧栏动画期间：只给少数几个元素打标记（不用祖先类，避免整棵子树重算样式与重绘） */
 .sp-pause,.sp-pause::before,.sp-pause::after{animation-play-state:paused!important}
 .sp-pause > *:last-child::after,.sp-pause .code-lang::after,.sp-pause .tl{animation-play-state:paused!important}
@@ -313,6 +311,11 @@ html[data-theme="dark"] .cite{color:#C7A2FF}
 .think.open .think-inner{max-height:46dvh;overflow-y:auto}
 .think-text{margin:0 14px 12px;padding:2px 0 2px 12px;font-size:14px;line-height:1.7;color:var(--text-2);white-space:pre-wrap;border-left:2px solid var(--line-2)}
 .think-text.streaming::after{content:'';display:inline-block;width:6px;height:14px;margin-left:3px;border-radius:3px;vertical-align:-2px;background:var(--text-3);animation:blink 1s ease-in-out infinite}
+/* 等模型吐出第一个字的那一两秒：显示两行微光占位，而不是一片空白 */
+.think-text.wait{min-height:3.4em}
+.think-text.wait::before{content:'';display:block;width:62%;height:1.7em;border-radius:7px;background:linear-gradient(90deg,var(--line) 20%,var(--surface-3) 40%,var(--line) 60%);background-size:300% 100%;animation:thinkShim 1.3s ease-in-out infinite}
+.think-text.wait::after{display:none}
+@keyframes thinkShim{from{background-position:120% 0}to{background-position:-20% 0}}
 /* 操作栏 */
 .ai-actions{display:flex;align-items:center;gap:0;margin:8px 0 0 -8px;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .35s, transform .5s var(--ease-out)}
 .msg.ai.done .ai-actions{opacity:1;transform:none;pointer-events:auto}
@@ -472,9 +475,11 @@ html[data-theme="dark"] .search-chip.on{background:rgba(56,193,226,.2);color:#7F
 #sheetScrim.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .4s}
 .pop{position:fixed;z-index:100;min-width:200px;max-width:min(320px,calc(100vw - 24px));padding:6px;border-radius:26px;background:var(--bg-pop);
   -webkit-backdrop-filter:blur(36px) saturate(1.9);backdrop-filter:blur(36px) saturate(1.9);box-shadow:var(--sh-2),inset 0 0 0 1px var(--line);
-  opacity:0;visibility:hidden;pointer-events:none;transform:scale(.78) translateY(6px);filter:blur(6px);transform-origin:var(--ox,50%) var(--oy,100%);
-  transition:opacity .16s ease, transform .3s var(--ease-in), filter .16s ease, visibility 0s .3s}
-.pop.open{opacity:1;visibility:visible;pointer-events:auto;transform:none;filter:none;transition:opacity .22s ease, transform .55s var(--spring), filter .25s ease, visibility 0s}
+  opacity:0;visibility:hidden;pointer-events:none;transform:scale(.78) translateY(6px);transform-origin:var(--ox,50%) var(--oy,100%);
+  transition:opacity .16s ease, transform .3s var(--ease-in), visibility 0s .3s}
+.pop.open{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .22s ease, transform .55s var(--spring), visibility 0s}
+/* 弹窗动画期间不做背景模糊（手机上每帧一次全屏模糊），落定后再打开 */
+.pop:not(.settled){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .pop-title{font-size:12px;font-weight:650;color:var(--text-3);padding:8px 14px 5px;letter-spacing:.3px}
 .pop-item{width:100%;display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 14px;border-radius:20px;font-size:15.5px;color:var(--text);text-align:left;transition:background-color .2s, transform .45s var(--spring)}
 .pop-item:hover{background:var(--surface-2)}
@@ -609,6 +614,9 @@ html[data-theme="dark"] .pass-face{--pbg:linear-gradient(140deg,#13151E 0%,#1B17
 #me.pushed .pass-face{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}
 #me.pushed .pass:not(.flipped) .pass-face.back{display:none}
 #me.pushed .pass.flipped .pass-face.front{display:none}
+/* 个人中心整页滑入 / 滑出期间：暂停卡片与头像的常驻动画、关掉毛玻璃（这两样会让整页每帧重绘） */
+#me.me-moving .avatar-me,#me.me-moving .pass-chart i,#me.me-moving .me-profile,#me.me-moving .pass-wrap,#me.me-moving .pass-face::before{animation-play-state:paused!important}
+#me.me-moving .glass-btn{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @keyframes barGrow{from{transform:scaleY(0);opacity:.4}to{transform:none;opacity:1}}
 /* 功能列表 */
 .me-list{border-radius:26px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);padding:6px;margin-bottom:12px}
@@ -823,11 +831,12 @@ html[data-theme="dark"]{--sp-c1:#4FB9DC;--sp-c2:#8659C4;--sp-c3:#C4569D;--sp-c4:
 .sp-hello.in span{opacity:1;transform:none}
 .sp-hello .sp-brand{margin-left:.14em}
 .sp-brand{background:var(--grad);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700}
-.sp-actions{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:30px}
-/* 主按钮：深色玻璃质感 + 霓虹渐变细描边 + 柔光 + 一次性流光（暗色模式下反转成浅色玻璃） */
-.sp-btn{position:relative;height:58px;min-width:244px;padding:0 38px;border-radius:29px;font-size:17px;font-weight:600;letter-spacing:1.2px;color:#fff;overflow:hidden;
-  background:linear-gradient(180deg,#262830,#131419);
-  box-shadow:0 26px 50px -20px rgba(20,22,30,.7),0 4px 14px rgba(20,22,30,.16),inset 0 1px 0 rgba(255,255,255,.16);
+.sp-actions{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:30px}
+/* 主按钮：浅色毛玻璃 + 品牌色淡染 + 霓虹渐变细描边 + 柔光 + 一次性流光（和开屏的浅彩底色同一套语言） */
+.sp-btn{position:relative;height:58px;width:min(276px,78vw);padding:0 24px;border-radius:29px;font-size:17px;font-weight:600;letter-spacing:1.2px;color:var(--text);overflow:hidden;
+  background:linear-gradient(120deg,rgba(56,193,226,.22),rgba(112,63,168,.20) 46%,rgba(224,67,141,.22));
+  -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
+  box-shadow:0 18px 40px -16px rgba(112,63,168,.42),0 4px 14px rgba(112,63,168,.12),inset 0 1px 0 rgba(255,255,255,.7);
   opacity:0;transform:translateY(24px) scale(.9);
   transition:opacity .45s var(--ease-out), transform .85s var(--spring), box-shadow .3s}
 .sp-actions.in .sp-btn{opacity:1;transform:none}
@@ -835,25 +844,27 @@ html[data-theme="dark"]{--sp-c1:#4FB9DC;--sp-c2:#8659C4;--sp-c3:#C4569D;--sp-c4:
   background:linear-gradient(100deg,#38C1E2 0%,#703FA8 34%,#D0438D 66%,#E6A249 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .sp-btn::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,0) 44%)}
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 46%)}
 .sp-btn .sp-shine{position:absolute;top:0;bottom:0;left:0;width:38%;pointer-events:none;
-  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.42),rgba(255,255,255,0));transform:translateX(-170%)}
+  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.62),rgba(255,255,255,0));transform:translateX(-170%)}
 .sp-actions.in .sp-btn .sp-shine{animation:spShine 1.25s var(--ease-out) .55s 2 both}
 @keyframes spShine{from{transform:translateX(-170%)}to{transform:translateX(380%)}}
 .sp-btn:active{transform:scale(.96)}
 .sp-btn span{position:relative;z-index:1}
-[data-theme="dark"] .sp-btn{color:#14151A;background:linear-gradient(180deg,#FFFFFF,#E7E9EF);
-  box-shadow:0 24px 46px -22px rgba(0,0,0,.75),0 2px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.95)}
-[data-theme="dark"] .sp-btn::after{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0) 44%)}
-[data-theme="dark"] .sp-btn .sp-shine{background:linear-gradient(100deg,rgba(255,255,255,0),rgba(112,63,168,.18),rgba(255,255,255,0))}
-/* GitHub 一键登录：次级按钮（描边玻璃 + 图标），不做流光 */
-.sp-btn.gh{height:52px;color:var(--text);background:var(--surface);letter-spacing:.6px;
-  box-shadow:0 16px 34px -18px rgba(20,22,30,.35),0 2px 8px rgba(20,22,30,.08),inset 0 0 0 1.5px var(--line)}
-.sp-btn.gh::before,.sp-btn.gh::after,.sp-btn.gh .sp-shine{display:none}
+[data-theme="dark"] .sp-btn{color:#fff;background:linear-gradient(120deg,rgba(56,193,226,.28),rgba(112,63,168,.28) 46%,rgba(224,67,141,.28));
+  box-shadow:0 22px 44px -18px rgba(0,0,0,.7),0 2px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.22)}
+[data-theme="dark"] .sp-btn::after{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 44%)}
+[data-theme="dark"] .sp-btn .sp-shine{background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.3),rgba(255,255,255,0))}
+/* GitHub 一键登录：同一套毛玻璃，更浅更轻（细一圈渐变描边 + 图标），不做流光 */
+.sp-btn.gh{height:54px;color:var(--text);background:rgba(255,255,255,.52);letter-spacing:.6px;
+  -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
+  box-shadow:0 14px 32px -16px rgba(112,63,168,.32),0 2px 8px rgba(112,63,168,.08),inset 0 0 0 1.2px rgba(112,63,168,.14)}
+.sp-btn.gh::before{display:block;padding:1.2px;opacity:.72}
+.sp-btn.gh::after,.sp-btn.gh .sp-shine{display:none}
 .sp-btn.gh span{display:inline-flex;align-items:center;justify-content:center;gap:9px}
 .sp-btn.gh i{display:inline-flex;align-items:center}
 .sp-btn.gh svg{width:21px;height:21px}
-[data-theme="dark"] .sp-btn.gh{color:var(--text);background:var(--surface)}
+[data-theme="dark"] .sp-btn.gh{color:var(--text);background:rgba(255,255,255,.10)}
 .sp-link{font-size:14.5px;font-weight:500;color:var(--text-2);padding:9px 16px;border-radius:16px;opacity:0;transform:translateY(16px);
   transition:opacity .45s var(--ease-out) .16s, transform .8s var(--spring-soft) .16s, background-color .2s}
 .sp-actions.in .sp-link{opacity:1;transform:none}

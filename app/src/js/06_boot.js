@@ -294,7 +294,7 @@ function bindSwipe() {
     Neon.redraw();
     clearTimeout(timer);
     timer = setTimeout(() => { App.sbFx(false); Neon.pause(false); }, 700);
-    haptic(6);
+    setTimeout(() => haptic(6), 0);
   };
   app.addEventListener('touchend', end, { passive: true });
   app.addEventListener('touchcancel', end, { passive: true });
@@ -332,7 +332,11 @@ function boot() {
 }
 /* GitHub 授权跳回时地址栏带着令牌：先换成会话，再正常启动 */
 if (SB.hasOAuth && SB.hasOAuth()) {
-  SB.adoptOAuth().then(r => { if (r && !r.ok && r.err) setTimeout(() => UI.toast(r.err, { icon: 'x' }), 1500); boot(); }, boot);
+  SB.adoptOAuth().then(r => {
+    if (r && !r.ok && r.err) setTimeout(() => UI.toast(r.err, { icon: 'x' }), 1500);
+    else window.__oauthBack = true;          /* 授权成功跳回：开屏不重播四角星，直接进入加载并提示 */
+    boot();
+  }, boot);
 } else boot();
 </script>
 </body>
