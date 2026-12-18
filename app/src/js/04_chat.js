@@ -328,13 +328,13 @@ async function send() {
   if (first) { App.setHero(false); App.setTitle(); }
   const node = renderUser(m); node.classList.add('pending'); msgs.appendChild(node);
   await nextFrame(); await nextFrame();
+  Sfx.play();                                         /* 气泡刚发出、涟漪正在升起的这一刻就响，不等动画播完 */
   follow = true;
   if (!pinned()) await scrollToBottomTween(260);
   await fly($('.bubble', node));
   node.classList.remove('pending'); node.classList.add('landing');
   setTimeout(() => node.classList.remove('landing'), 600);
   Neon.toUpper({ stiff: 64, damp: 15 });
-  Sfx.play();                                         /* 气泡落定、霓虹从底部升起的那一瞬间 */
   /* 模式与模型一律取当前选择；Pro 不支持图片，带图时该条自动改用 Flash */
   let model = state.model;
   if (images.length && !MODELS[model].vision) { model = 'flash'; UI.toast('V4 Pro 不支持图片，本条改用 V4.1-Flash', { icon: 'image' }); }
