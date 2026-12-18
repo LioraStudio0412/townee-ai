@@ -55,17 +55,35 @@ function paintAI(node, m, final) {
   const md = $('.md', node);
   md.__src = m.text || '';
   const html = MD.render(md.__src, { final: final });
-  if (md.__html !== html) { md.innerHTML = html; md.__html = html; }
+  if (md.__html !== html) {
+    /* HTML 卡片的「预览 / 代码」选择要跨重绘保留（流式期间每帧都会重画整条消息） */
+    const tabs = $$('.html-card', md).map(c => { const on = $('.mini-seg .cb.on', c); return on ? on.dataset.act : 'source'; });
+    md.innerHTML = html; md.__html = html;
+    if (tabs.length) $$('.html-card', md).forEach((c, i) => { if (tabs[i]) showHtmlTab(c, tabs[i]); });
+  }
   md.classList.toggle('streaming', !final);
 }
-/* KaTeX 到位后，把已经显示过的回答重绘一遍（加载期间公式先以源码占位） */
-MathX.onReady(() => {
-  $$('.md').forEach(md => {
-    if (md.__src === undefined) return;
-    const html = MD.render(md.__src, { final: !md.classList.contains('streaming') });
-    if (md.__html !== html) { md.innerHTML = html; md.__html = html; }
-  });
-});
+/* KaTeX 到位后，把加载期间显示成源码的公式原地换成排版（不重绘整条消息，预览和滚动都不被打断） */
+MathX.onReady(() => { $$('.md').forEach(md => MathX.upgrade(md)); });
+/* HTML 卡片：默认看代码；点「预览」才现场生成 iframe，页面引用外部资源时不会一上来就卡住 */
+function buildHtmlFrame(card) {
+  const view = $('.html-view', card); if (!view || $('iframe', view)) return;
+  const fr = document.createElement('iframe'), load = $('.html-load', view);
+  fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('scrolling', 'auto');
+  fr.setAttribute('srcdoc', $('pre', card).textContent);
+  const slow = setTimeout(() => { if (load) load.innerHTML = '<i></i>预览加载较慢：页面可能引用了外部资源，可切回「代码」查看'; }, 8000);
+  fr.addEventListener('load', () => { clearTimeout(slow); if (load) load.remove(); });
+  view.insertBefore(fr, view.firstChild);
+}
+function showHtmlTab(card, tab) {
+  const view = $('.html-view', card), pre = $('pre', card), pend = $('.html-pending', card);
+  const ready = card.classList.contains('live'), isPreview = tab === 'preview';
+  $$('.mini-seg .cb', card).forEach(b => b.classList.toggle('on', b.dataset.act === tab));
+  if (isPreview && ready) buildHtmlFrame(card);
+  view.classList.toggle('hidden', !(isPreview && ready));
+  pend.classList.toggle('hidden', !(isPreview && !ready));
+  pre.classList.toggle('hidden', isPreview);
+}
 /* 还原一条已完成的历史消息 */
 function restoreAI(n, m) {
   paintAI(n, m, true); n.classList.add('done');
@@ -316,6 +334,7 @@ async function send() {
   node.classList.remove('pending'); node.classList.add('landing');
   setTimeout(() => node.classList.remove('landing'), 600);
   Neon.toUpper({ stiff: 64, damp: 15 });
+  Sfx.play();                                         /* 气泡落定、霓虹从底部升起的那一瞬间 */
   /* 模式与模型一律取当前选择；Pro 不支持图片，带图时该条自动改用 Flash */
   let model = state.model;
   if (images.length && !MODELS[model].vision) { model = 'flash'; UI.toast('V4 Pro 不支持图片，本条改用 V4.1-Flash', { icon: 'image' }); }
@@ -748,11 +767,7 @@ function codeAct(btn) {
     out.innerHTML = '<b>提示</b><span>在线运行即将上线，可以先复制到本地运行。</span>';
     out.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
   } else if (act === 'preview' || act === 'source') {
-    const view = $('.html-view', card);
-    if (act === 'preview' && !view) return;
-    $$('.mini-seg .cb', card).forEach(b => b.classList.toggle('on', b === btn));
-    if (act === 'preview') { view.classList.remove('hidden'); pre.classList.add('hidden'); }
-    else { if (view) view.classList.add('hidden'); pre.classList.remove('hidden'); }
+    showHtmlTab(card, act);
   }
 }
 function aiAct(btn) {

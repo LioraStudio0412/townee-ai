@@ -50,9 +50,9 @@ const MathX = (() => {
     if (cb) waiting.push(cb);
     if (state === 0) { state = 1; attempt(0); }
   }
-  /* 渲染一段 TeX；KaTeX 还没到就先给源码，就绪后由调用方重绘 */
+  /* 渲染一段 TeX；KaTeX 还没到就先给源码占位，就绪后由 upgrade() 原地换成排版 */
   function tex(src, display) {
-    if (state !== 2) { onReady(); return '<span class="math-raw">' + esc(src) + '</span>'; }
+    if (state !== 2) { onReady(); return '<span class="math-raw" data-d="' + (display ? 1 : 0) + '">' + esc(src) + '</span>'; }
     const key = (display ? 'D' : 'I') + src;
     let html = cache.get(key);
     if (html === undefined) {
@@ -64,7 +64,11 @@ const MathX = (() => {
     }
     return html;
   }
-  return { tex, onReady };
+  /* 就绪后把已显示的源码占位原地换掉：不重绘整条消息，代码预览、滚动位置都不会被打断 */
+  function upgrade(root) {
+    ((root || document).querySelectorAll('.math-raw[data-d]')).forEach(n => { n.outerHTML = tex(n.textContent, n.dataset.d === '1'); });
+  }
+  return { tex, onReady, upgrade };
 })();
 
 const MD = (() => {
@@ -114,19 +118,19 @@ const MD = (() => {
   }
 
   /* ---------- 代码卡片 ---------- */
-  const RESIZE_JS = '';   /* 预览高度固定，内部自己滚动，不再跟着内容长高 */
   function codeCard(lang, code, closed, final) {
     const label = LANG[lang] || (lang ? lang.toUpperCase() : 'TEXT');
     const isPy = lang === 'python' || lang === 'py';
     if (lang === 'html' || lang === 'htm') {
+      /* 默认停在「代码」：预览里的页面常引用外部资源，自动加载又慢又容易卡住，点「预览」才现场生成 */
       const live = final && closed;
-      return '<div class="code-card html-card" data-lang="html">' +
-        '<div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">HTML · 实时预览</span>' +
-        '<div class="code-btns"><div class="mini-seg"><button class="cb on" data-act="preview">预览</button><button class="cb" data-act="source">代码</button></div>' +
+      return '<div class="code-card html-card' + (live ? ' live' : '') + '" data-lang="html">' +
+        '<div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">HTML</span>' +
+        '<div class="code-btns"><div class="mini-seg"><button class="cb" data-act="preview">预览</button><button class="cb on" data-act="source">代码</button></div>' +
         '<button class="cb" data-act="copy">' + icon('copy') + '复制</button></div></div>' +
-        (live ? '<div class="html-view"><iframe sandbox="allow-scripts" scrolling="auto" srcdoc="' + esc(code + RESIZE_JS) + '"></iframe><div class="html-live">实时预览</div></div>'
-              : '<div class="html-pending"><i></i>正在生成页面…</div>') +
-        '<pre class="hidden"><code>' + (final ? highlight(code, 'html') : esc(code)) + '</code></pre></div>';
+        '<div class="html-view hidden"><div class="html-load"><i></i>正在加载预览…</div><div class="html-live">实时预览</div></div>' +
+        '<div class="html-pending hidden"><i></i>正在生成页面…</div>' +
+        '<pre><code>' + (final ? highlight(code, 'html') : esc(code)) + '</code></pre></div>';
     }
     return '<div class="code-card" data-lang="' + esc(lang || 'text') + '">' +
       '<div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">' + esc(label) + '</span>' +

@@ -56,6 +56,44 @@ const state = {
 };
 function haptic(ms) { if (state.haptic && navigator.vibrate) { try { navigator.vibrate(ms || 8); } catch (e) {} } }
 
+/* ---------- 发送音效 ----------
+   开机就把音频解码成缓冲（Web Audio），触发时直接起播；不走 <audio> 的加载 / 解码管线，所以不会迟滞或卡顿 */
+const Sfx = (() => {
+  const SRC = '__SFX_SEND__';
+  let ctx = null, buf = null, state = 0;          /* 0 未准备 · 1 准备中 · 2 就绪 · 3 不可用 */
+  function prepare() {
+    if (state !== 0) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || SRC.indexOf('data:') !== 0) { state = 3; return; }
+    state = 1;
+    try {
+      ctx = new AC({ latencyHint: 'interactive' });
+      const bin = atob(SRC.slice(SRC.indexOf(',') + 1)), ab = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) ab[i] = bin.charCodeAt(i);
+      const ok = b => { buf = b; state = 2; }, bad = () => { state = 3; };
+      const p = ctx.decodeAudioData(ab.buffer, ok, bad);
+      if (p && p.catch) p.catch(bad);
+    } catch (e) { state = 3; }
+  }
+  /* 浏览器要求先在用户手势里「解锁」音频：第一次触摸 / 点击 / 按键时调用 */
+  function unlock() {
+    prepare();
+    if (ctx && ctx.state !== 'running') { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+  function play() {
+    if (state === 0) prepare();
+    if (!buf) return;
+    const go = () => { try { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(0); } catch (e) { /* 播放失败不影响发送 */ } };
+    try {
+      if (ctx.state === 'running') { go(); return; }
+      /* 还没解锁就先恢复；恢复太慢（比如浏览器暂时不让出声）就放弃这一次，别把声音攒到之后才响 */
+      const t0 = performance.now(), p = ctx.resume();
+      if (p && p.then) p.then(() => { if (performance.now() - t0 < 400) go(); }, () => {});
+    } catch (e) { /* 播放失败不影响发送 */ }
+  }
+  return { prepare, unlock, play };
+})();
+
 /* ---------- 图标 ---------- */
 const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',

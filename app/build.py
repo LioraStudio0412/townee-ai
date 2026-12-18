@@ -32,6 +32,15 @@ def data_url(stem: str) -> str:
     raise SystemExit(f'缺少素材：{stem}.webp / {stem}.png')
 
 
+def audio_url(stem: str) -> str:
+    """音效素材内联成 data URL；没有就返回空串（前端会安静地跳过）"""
+    for ext, mime in (('.mp3', 'audio/mpeg'), ('.m4a', 'audio/mp4'), ('.wav', 'audio/wav')):
+        p = ASSETS / (stem + ext)
+        if p.exists():
+            return f'data:{mime};base64,' + base64.b64encode(p.read_bytes()).decode()
+    return ''
+
+
 def main() -> None:
     ver = os.environ.get('APP_VERSION') or '1.3.0-dev'
     cfg = json.dumps({
@@ -46,6 +55,7 @@ def main() -> None:
         '__DS_ICON_LIGHT__': data_url('ds-icon-light'),
         '__DS_ICON_DARK__': data_url('ds-icon-dark'),
         '__APP_CONFIG__': cfg,
+        '__SFX_SEND__': audio_url('sfx-send'),
     }
     html = ''.join((SRC / f).read_text(encoding='utf-8') for f in ORDER)
     for k, v in rep.items():

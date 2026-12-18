@@ -398,7 +398,9 @@ html[data-theme="dark"] .cite{color:#C7A2FF}
 .html-live{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#fff;padding:4px 9px;border-radius:999px;background:rgba(16,18,22,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
 .html-live::before{content:'';width:6px;height:6px;border-radius:50%;background:#4ADE80;animation:blink 1.4s ease-in-out infinite}
 .html-pending{padding:16px;font-size:13px;color:var(--text-3);display:flex;align-items:center;gap:8px}
-.html-pending i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--b1);animation:spin .8s linear infinite}
+.html-pending.hidden{display:none}
+.html-pending i,.html-load i{flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--b1);animation:spin .8s linear infinite}
+.html-load{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:18px;font-size:13px;line-height:1.5;color:var(--text-3);text-align:center;background:var(--code-bg)}
 
 /* ---------- 9 输入栏（单行白胶囊） ---------- */
 #composer{position:relative;z-index:20;flex:0 0 auto;width:100%;max-width:800px;margin:0 auto;padding:6px 14px calc(14px + var(--safe-b))}

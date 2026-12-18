@@ -254,6 +254,13 @@ function bindSwipe() {
   let s = null, timer = 0;
   const busy = () => !!document.querySelector('.pop.open, .sheet.open, #viewer.show, #app.selecting');
   const blocked = t => !!(t && t.closest && t.closest('#composer, #sidebar, .code-card, table, .think-inner, .hero-chips, .msg .imgs, input, textarea, button'));
+  /* 起点落在能横向滚动的内容里（带框的长公式、宽表格等）就交给内容自己滑，别当成在拉侧边栏 */
+  const inScrollerX = t => {
+    for (let n = t; n && n !== app; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 1) { const ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; }
+    }
+    return false;
+  };
   app.addEventListener('touchstart', e => {
     s = null;
     if (e.touches.length !== 1 || app.classList.contains('docked')) return;
@@ -270,7 +277,7 @@ function bindSwipe() {
       if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
       s.decided = true;
       const want = (!s.open && dx > 0) || (s.open && dx < 0);
-      if (!want || Math.abs(dx) < Math.abs(dy) * 1.15 || busy() || blocked(t.target)) { s = null; return; }
+      if (!want || Math.abs(dx) < Math.abs(dy) * 1.15 || busy() || blocked(t.target) || inScrollerX(t.target)) { s = null; return; }
       s.active = true; s.x0 = s.open ? t.clientX + 28 : t.clientX - 28;
       ov = sb.offsetWidth || 300; w = main.offsetWidth || innerWidth;
       app.classList.add('sb-drag'); App.sbFx(true); Neon.pause(true);
@@ -329,6 +336,9 @@ function boot() {
   /* 启动动画 / 登录：覆盖在主界面之上，播完再把主界面交出来 */
   Splash.start();
   Acct.bind();
+  /* 发送音效：开机先解码好；浏览器要求第一次触摸 / 点击 / 按键时「解锁」音频 */
+  Sfx.prepare();
+  ['pointerdown', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, Sfx.unlock, { capture: true, passive: true }));
 }
 /* GitHub 授权跳回时地址栏带着令牌：先换成会话，再正常启动 */
 if (SB.hasOAuth && SB.hasOAuth()) {
